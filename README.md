@@ -18,6 +18,14 @@ npm run dev
 
 Open `http://localhost:3000`. The liveness endpoint is `GET /api/health`.
 
+For the isolated development database only, import the approved Phase 2.1 catalog after migration:
+
+```bash
+npm run db:import-catalog
+```
+
+This idempotent command removes unused fictional development samples, deactivates any sample with historical dependencies, reconciles sample items out of carts, and imports exactly five approved products. It refuses to run when `NODE_ENV=production`. Newly created products receive 10 units only as development fixtures; do not run the import against production or treat those quantities as verified inventory.
+
 ## Phase 1 Telegram development
 
 Configure the Telegram values in ignored `.env.local`. For a real Mini App, expose the local server over temporary HTTPS, for example with Cloudflare Quick Tunnel:
@@ -92,3 +100,34 @@ The development bot token was rotated and verified with Telegram `getMe`. The de
 Manual Phase 1 verification is complete: `/start`, `/myid`, Mini App authentication, admin test notification, and Telegram user persistence in the isolated Neon development database were verified from the real Telegram client.
 
 The current development origin is explicitly allowlisted in `next.config.ts`. Customer authentication uses Telegram's signed `initData` as its trust boundary, so Telegram WebView origins do not get rejected by a same-origin check. Customer authentication and `/start`/`/help`/`/myid` no longer require admin settings; admin authorization remains fail-closed and production readiness still requires valid admin configuration. Authentication requests time out and show a retryable Myanmar error instead of an indefinite spinner. The webhook initializes grammY before processing updates so `/start` and other commands can be handled in a fresh server process.
+
+## Phase 2 catalog and cart
+
+The storefront reads active products from Neon, supports product details, direct add/quantity controls, a persistent PostgreSQL cart, stock-aware reconciliation, and a sticky cart summary. Cart totals and prices are calculated from current database values; client prices and totals are never accepted. Cart mutations require the verified session plus same-origin or a session-bound CSRF token. Checkout, orders, reservations, payments, receipts and admin catalog management remain later phases.
+
+Available customer endpoints are `GET /api/products`, `GET /api/products/:slug`, `GET /api/cart`, and `POST`/`PUT`/`DELETE /api/cart/items/:productId`. The cart is provisional and does not reserve inventory.
+
+Manual Phase 2 testing from the real Telegram Mini App:
+
+1. Start the local server and ngrok tunnel, then open the bot's Shop button.
+2. Confirm the catalog shows the five approved products in a two-column layout.
+3. Open a product, review its details, add it, increase/decrease quantity, and open the cart.
+4. Close and reopen the Mini App from Telegram; confirm the same cart and server-calculated total return.
+5. Try adding beyond available stock and confirm the action is rejected without reducing inventory.
+6. Remove an item and confirm the empty-cart state appears when the cart is empty.
+
+The development cart migration adds a nullable price-at-add snapshot so a changed product price can be warned about while the current database price remains authoritative. This is not checkout and does not reserve stock.
+
+## Phase 2.1 actual catalog and UI refinement
+
+The development database now contains exactly these active 10 ml products: Rasasi Hawas Ice (30,000 MMK), Afnan 9 PM (36,000 MMK), Versace Eros Flame (45,000 MMK), YSL Y Eau de Parfum (63,000 MMK), and JPG Le Male Le Parfum (60,000 MMK). Maison Margiela REPLICA and the previous fictional samples are not customer-visible. The five supplied note pyramids and complete Myanmar product descriptions are stored in PostgreSQL, not React components. Source URLs and image decisions are documented in [docs/catalog/actual-products.md](./docs/catalog/actual-products.md).
+
+The catalog migration adds editable product metadata for display brand, volume, marketed gender, short description, recommended weather, provisional identity status and research source. The regular seed creates only missing actual development products and does not update existing owner-managed records. The explicit import command is the reviewed catalog replacement workflow.
+
+The catalog now includes local square bottle packshots under `public/products/` so the two-column product cards can be reviewed with real product imagery. They are development references and must be replaced or usage-approved by the owner before production publication. Replaceable image references are stored on each product for the future admin panel. The UI uses the compact `ရေမွှေးများ` heading, the supplied Myanmar subtitle, consistent square cards, neutral outlined add controls, scent tags, full note sections and the required Myanmar detail sections. The final product has bottom space reserved so the sticky cart banner does not hide it.
+
+The product-detail mapper and UI normalize missing legacy catalog metadata to empty values, so older records without the newer weather or occasion fields do not crash the page while the catalog is being migrated.
+
+Cart reads and mutations use bounded Neon transaction timeouts, transient connection retries and coalesced client refreshes. This keeps normal cold-start latency within the client retry window while still returning a clear temporary-unavailable response when the database cannot be reached.
+
+Release blockers are owner confirmation of stock quantities, confirmation of the provisional YSL Y EDP variant, and final permission/approval for the development bottle assets. This phase does not implement checkout, order creation, stock reservation, payments, receipts, admin CRUD or production deployment.

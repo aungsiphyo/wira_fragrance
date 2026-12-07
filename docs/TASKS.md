@@ -58,10 +58,39 @@ One-day prototype is a goal, not a production-readiness guarantee. Complete one 
 - Phase 1 runtime fixes: Telegram WebView authentication no longer rejects valid signed `initData` because of its browser origin, and grammY is initialized with `bot.init()` before webhook updates are handled. The Next.js agent-upgrade notice is disabled explicitly.
 
 ## Phase 2 — Catalog and persistent cart
-- [ ] Catalog and detail pages with design tokens and Myanmar copy; direct add, quantity stepper, sticky cart, sold-out/empty/error states.
-- [ ] Cart read/update API and authoritative totals; server-persisted cart/draft, hydration and reload recovery.
+- [x] Catalog and detail pages with design tokens and Myanmar copy; direct add, quantity stepper, sticky cart, sold-out/empty/error states.
+- [x] Cart read/update API and authoritative totals; server-persisted cart/draft, hydration and reload recovery.
 - [ ] Product admin CRUD/activate, stock adjustment with audit; no destructive product delete.
-- [ ] Test quantity limits, price change, slow network, narrow viewport, cart persistence.
+- [x] Development-only catalog import script; previous fictional samples were removed or safely deactivated and the five approved products were imported in the isolated Neon development database.
+- [x] Regression coverage for active catalog filtering, detail lookup, stock arithmetic, CSRF/session protection, and unauthenticated cart access.
+
+### Phase 2 verification
+
+- Catalog now contains exactly five active approved products with the supplied prices; Maison Margiela REPLICA and the previous fictional samples are not customer-visible. Newly created development records use 10 temporary units each because owner stock was not supplied.
+- Product and cart endpoints use server-side Prisma queries, verified sessions, Zod quantity validation, serializable cart mutations with retry, and database-derived prices/totals.
+- Cart reads reconcile inactive, sold-out, over-stocked, and price-changed stored items with user-visible warnings. The Phase 2 migration adds a nullable cart price snapshot; current database prices remain authoritative. Adding to cart does not reserve or reduce inventory.
+- Lint, typecheck, tests, Prisma validation, and production build must pass before Phase 2 handoff. Real Android Telegram cart persistence remains a manual verification step.
+- Product admin management, checkout, orders, stock reservations, payments, receipts, and deployment remain out of scope.
+- Manual Android Telegram verification instructions are documented in README.md; persistence and stock-limit interaction remain owner-side retesting items for this handoff.
+
+## Phase 2.1 — Actual catalog and UI refinement
+- [x] Import exactly the five approved products, prices, note pyramids, Myanmar descriptions and research metadata; exclude REPLICA and the former fictional catalog.
+- [x] Reconcile fictional sample cart items; delete samples without dependent history and deactivate samples with historical dependencies.
+- [x] Add editable database fields for short description, display brand, volume, weather recommendations, marketed gender, research source and provisional identity status.
+- [x] Refine the compact Myanmar-first storefront and product detail sections while preserving cart/auth/stock validation.
+- [x] Add local square development bottle packshots, preserve replaceable image references, and document the required production usage approval.
+- [x] Increase cart resilience for Neon cold-start latency with bounded transaction timeouts, transient retries and coalesced refresh requests.
+- [x] Add catalog regression coverage and run the Phase 2 verification suite.
+
+### Phase 2.1 verification
+
+- Neon migration `20261207163000_actual_product_catalog_fields` applied to the isolated development branch without resetting data.
+- The import removed 10 unused fictional samples and reconciled 2 sample cart items. No historical sample dependencies required deactivation.
+- Database verification found exactly five active actual products with prices 30,000 / 36,000 / 45,000 / 63,000 / 60,000 MMK in the supplied product order; no active REPLICA or sample product.
+- The storefront uses five local square development packshots under `public/products/`; they are not hotlinked or generated. Owner usage approval or replacement assets remain required before production publication.
+- Product detail rendering normalizes missing legacy metadata before list parsing; the reported `recommendedWeather.split` runtime error is covered by regression testing.
+- Cart reads and mutations now use bounded Neon transaction timeouts, transient connection retries and coalesced client refreshes after the observed 503/cold-start behavior.
+- Remaining release blockers are owner-confirmed inventory quantities, YSL Y EDP variant confirmation, and final usage approval for the development bottle assets. Checkout, orders, reservations, payments, receipts, admin CRUD and deployment remain out of scope.
 
 ## Phase 3 — Checkout and stock reservation
 - [ ] Configured delivery/pickup, draft persistence, server-calculated fee and order snapshots.

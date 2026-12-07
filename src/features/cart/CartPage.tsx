@@ -1,0 +1,21 @@
+"use client";
+
+import Link from "next/link";
+import { Minus, Plus, ShoppingBag, Trash2 } from "lucide-react";
+import { ProductImage } from "@/features/catalog/ProductImage";
+import { useCart } from "@/features/cart/CartProvider";
+
+const money = new Intl.NumberFormat("en-US");
+
+export function CartPage() {
+  const { cart, loading, error, busyProductId, setQuantity, remove, refresh } = useCart();
+  if (loading) return <div className="space-y-3" aria-busy="true">{[1, 2].map((item) => <div key={item} className="h-28 animate-pulse rounded-lg bg-muted" />)}</div>;
+  if (error && cart.items.length === 0) return <div className="rounded-lg border border-border bg-surface p-6 text-center"><p className="text-sm text-muted-foreground">{error}</p><button type="button" onClick={() => void refresh()} className="mt-4 min-h-11 rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground">ပြန်လည်ကြိုးစားမည်</button></div>;
+  if (cart.items.length === 0) return <div className="rounded-lg border border-dashed border-border bg-surface p-8 text-center"><ShoppingBag className="mx-auto size-8 text-muted-foreground" aria-hidden="true" /><h1 className="mt-3 text-lg font-semibold">ခြင်းထဲတွင် ပစ္စည်းမရှိသေးပါ</h1><p className="mt-2 text-sm leading-6 text-muted-foreground">နှစ်သက်ရာ ရေမွှေးများကို ရွေးချယ်ပြီး ခြင်းထဲထည့်ပါ။</p><Link href="/" className="mt-5 inline-flex min-h-11 items-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground">ဆိုင်သို့သွားမည်</Link></div>;
+  return <div className="space-y-4">
+    {cart.warnings.length > 0 && <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm leading-6 text-amber-900">{cart.warnings.map((warning) => <p key={warning}>{warning}</p>)}</div>}
+    {error && <div className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-900">{error}</div>}
+    <div className="space-y-3">{cart.items.map((item) => <article key={item.id} className="flex gap-3 rounded-lg border border-border bg-surface p-3"><div className="w-20 shrink-0 overflow-hidden rounded-md"><ProductImage src={item.imageReference} alt={`${item.brand} ${item.name}`} /></div><div className="min-w-0 flex-1"><p className="text-xs text-muted-foreground">{item.brand}</p><h2 className="mt-1 text-sm font-semibold">{item.name}</h2><p className="mt-1 text-xs text-muted-foreground">{item.concentration} · 10 ml</p><p className="mt-2 text-sm font-medium tabular-nums">{money.format(item.priceMmk)} ကျပ်</p><div className="mt-3 flex items-center justify-between"><div className="flex h-10 items-center rounded-md border border-border"><button type="button" className="flex size-10 items-center justify-center" disabled={busyProductId === item.productId} onClick={() => void setQuantity(item.productId, item.quantity - 1)} aria-label="အရေအတွက်လျှော့မည်"><Minus className="size-4" aria-hidden="true" /></button><span className="w-8 text-center text-sm font-semibold">{item.quantity}</span><button type="button" className="flex size-10 items-center justify-center disabled:opacity-40" disabled={busyProductId === item.productId || item.quantity >= item.availableStock} onClick={() => void setQuantity(item.productId, item.quantity + 1)} aria-label="အရေအတွက်တိုးမည်"><Plus className="size-4" aria-hidden="true" /></button></div><button type="button" className="flex min-h-10 items-center gap-1 text-xs text-destructive" disabled={busyProductId === item.productId} onClick={() => void remove(item.productId)}><Trash2 className="size-4" aria-hidden="true" />ဖယ်ရှားမည်</button></div></div><p className="self-end text-sm font-semibold tabular-nums">{money.format(item.subtotalMmk)} ကျပ်</p></article>)}</div>
+    <section className="rounded-lg border border-border bg-surface p-4"><div className="flex justify-between text-sm"><span className="text-muted-foreground">စုစုပေါင်း ဘူးအရေအတွက်</span><span className="font-medium">{cart.totalQuantity}</span></div><div className="mt-3 flex justify-between border-t border-border pt-3"><span className="font-semibold">စုစုပေါင်း</span><span className="font-semibold tabular-nums">{money.format(cart.totalMmk)} ကျပ်</span></div><button type="button" disabled className="mt-5 min-h-11 w-full cursor-not-allowed rounded-md bg-muted px-4 text-sm font-medium text-muted-foreground">Phase 3 တွင် ငွေချေရန် ဆက်သွားမည်</button></section>
+  </div>;
+}

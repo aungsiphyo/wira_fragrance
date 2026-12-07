@@ -1,0 +1,25 @@
+export type CatalogProduct = {
+  id: string;
+  slug: string;
+  brand: string;
+  displayBrand: string | null;
+  name: string;
+  concentration: string;
+  volumeMl: number;
+  marketedGender: string | null;
+  identityStatus: string | null;
+  description: string;
+  shortDescription: string;
+  scentProfile: string;
+  topNotes: string[];
+  middleNotes: string[];
+  baseNotes: string[];
+  suitableFor: string;
+  occasions: string;
+  recommendedWeather: string;
+  researchSource: string | null;
+  imageReference: string | null;
+  priceMmk: number;
+  availableStock: number;
+  isSample: boolean;
+};

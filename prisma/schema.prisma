@@ -82,30 +82,37 @@ model User {
 }
 
 model Product {
-  id             String              @id @default(cuid())
-  slug           String              @unique
-  brand          String
-  name           String
-  concentration  String
-  description    String
-  scentProfile   String
-  topNotes       String[]
-  middleNotes    String[]
-  baseNotes      String[]
-  suitableFor    String
-  occasions      String
-  imageReference String?
-  priceMmk       Int
-  onHand         Int                 @default(0)
-  reserved       Int                 @default(0)
-  active         Boolean             @default(false)
-  isSample       Boolean             @default(true)
-  createdAt      DateTime            @default(now())
-  updatedAt      DateTime            @updatedAt
-  cartItems      CartItem[]
-  orderItems     OrderItem[]
-  reservations   Reservation[]
-  movements      InventoryMovement[]
+  id                 String              @id @default(cuid())
+  slug               String              @unique
+  brand              String
+  displayBrand       String?
+  name               String
+  concentration      String
+  volumeMl           Int                 @default(10)
+  marketedGender     String?
+  description        String
+  shortDescription   String              @default("")
+  scentProfile       String
+  topNotes           String[]
+  middleNotes        String[]
+  baseNotes          String[]
+  suitableFor        String
+  occasions          String
+  recommendedWeather String              @default("")
+  identityStatus     String?
+  researchSource     String?
+  imageReference     String?
+  priceMmk           Int
+  onHand             Int                 @default(0)
+  reserved           Int                 @default(0)
+  active             Boolean             @default(false)
+  isSample           Boolean             @default(true)
+  createdAt          DateTime            @default(now())
+  updatedAt          DateTime            @updatedAt
+  cartItems          CartItem[]
+  orderItems         OrderItem[]
+  reservations       Reservation[]
+  movements          InventoryMovement[]
 
   @@index([active, brand, name])
 }
@@ -119,12 +126,13 @@ model Cart {
 }
 
 model CartItem {
-  id        String  @id @default(cuid())
-  cartId    String
-  productId String
-  quantity  Int
-  cart      Cart    @relation(fields: [cartId], references: [id], onDelete: Cascade)
-  product   Product @relation(fields: [productId], references: [id], onDelete: Restrict)
+  id            String  @id @default(cuid())
+  cartId        String
+  productId     String
+  quantity      Int
+  priceAtAddMmk Int?
+  cart          Cart    @relation(fields: [cartId], references: [id], onDelete: Cascade)
+  product       Product @relation(fields: [productId], references: [id], onDelete: Restrict)
 
   @@unique([cartId, productId])
   @@index([productId])

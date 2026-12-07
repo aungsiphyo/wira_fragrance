@@ -12,8 +12,10 @@
     --border: 0 0% 90%;
     --primary: 20 94% 26%;
     --primary-foreground: 0 0% 100%;
+    --accent-subtle: 24 43% 95%;
     --destructive: 0 72% 51%;
     --destructive-foreground: 0 0% 100%;
+    --warning: 32 95% 34%;
     --radius: 0.5rem;
   }
 

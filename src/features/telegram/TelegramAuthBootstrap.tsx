@@ -16,6 +16,7 @@ export function TelegramAuthBootstrap() {
       if (webApp) { webApp.ready(); webApp.expand(); }
       const result = await authenticateTelegram(initData);
       setState(result === "authenticated" ? "success" : "outside");
+      if (result === "authenticated") window.dispatchEvent(new Event("wira:auth-ready"));
     } catch { setState("error"); }
   }
   useEffect(() => {
