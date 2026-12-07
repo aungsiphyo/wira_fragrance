@@ -1,0 +1,303 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+enum OrderStatus {
+  PENDING_PAYMENT
+  PAYMENT_REVIEW
+  PAYMENT_REJECTED
+  PAYMENT_EXCEPTION
+  CONFIRMED
+  PREPARING
+  SHIPPED
+  READY_FOR_PICKUP
+  COMPLETED
+  EXPIRED
+  CANCELLED
+}
+
+enum FulfillmentMethod {
+  DELIVERY
+  PICKUP
+}
+
+enum ReservationState {
+  ACTIVE
+  CONSUMED
+  RELEASED
+}
+
+enum PaymentStatus {
+  PENDING
+  REVIEW
+  REJECTED
+  VERIFIED
+  EXCEPTION
+}
+
+enum ReceiptSource {
+  MINI_APP
+  TELEGRAM_BOT
+}
+
+enum InventoryReason {
+  INITIAL_SEED
+  RESTOCK
+  MANUAL_ADJUSTMENT
+  ORDER_CONFIRMED
+  ORDER_CORRECTION
+}
+
+enum NotificationState {
+  PENDING
+  SENT
+  FAILED
+}
+
+enum WebhookState {
+  RECEIVED
+  PROCESSING
+  PROCESSED
+  FAILED
+}
+
+model User {
+  id             String         @id @default(cuid())
+  telegramUserId BigInt         @unique
+  firstName      String
+  lastName       String?
+  username       String?
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+  cart           Cart?
+  checkoutDraft  CheckoutDraft?
+  orders         Order[]
+  auditEvents    AuditEvent[]
+}
+
+model Product {
+  id             String              @id @default(cuid())
+  slug           String              @unique
+  brand          String
+  name           String
+  concentration  String
+  description    String
+  scentProfile   String
+  topNotes       String[]
+  middleNotes    String[]
+  baseNotes      String[]
+  suitableFor    String
+  occasions      String
+  imageReference String?
+  priceMmk       Int
+  onHand         Int                 @default(0)
+  reserved       Int                 @default(0)
+  active         Boolean             @default(false)
+  isSample       Boolean             @default(true)
+  createdAt      DateTime            @default(now())
+  updatedAt      DateTime            @updatedAt
+  cartItems      CartItem[]
+  orderItems     OrderItem[]
+  reservations   Reservation[]
+  movements      InventoryMovement[]
+
+  @@index([active, brand, name])
+}
+
+model Cart {
+  id        String     @id @default(cuid())
+  userId    String     @unique
+  updatedAt DateTime   @updatedAt
+  user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  items     CartItem[]
+}
+
+model CartItem {
+  id        String  @id @default(cuid())
+  cartId    String
+  productId String
+  quantity  Int
+  cart      Cart    @relation(fields: [cartId], references: [id], onDelete: Cascade)
+  product   Product @relation(fields: [productId], references: [id], onDelete: Restrict)
+
+  @@unique([cartId, productId])
+  @@index([productId])
+}
+
+model CheckoutDraft {
+  id                String             @id @default(cuid())
+  userId            String             @unique
+  customerName      String?
+  phone             String?
+  fulfillmentMethod FulfillmentMethod?
+  address           String?
+  updatedAt         DateTime           @updatedAt
+  user              User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model Order {
+  id                     String              @id @default(cuid())
+  publicOrderCode        String              @unique
+  userId                 String
+  status                 OrderStatus         @default(PENDING_PAYMENT)
+  checkoutIdempotencyKey String
+  customerName           String
+  phone                  String
+  fulfillmentMethod      FulfillmentMethod
+  address                String?
+  subtotalMmk            Int
+  deliveryFeeMmk         Int
+  totalMmk               Int
+  merchantNameSnapshot   String?
+  merchantPhoneSnapshot  String?
+  merchantQrReference    String?
+  expiresAt              DateTime
+  createdAt              DateTime            @default(now())
+  updatedAt              DateTime            @updatedAt
+  user                   User                @relation(fields: [userId], references: [id], onDelete: Restrict)
+  items                  OrderItem[]
+  reservations           Reservation[]
+  payment                Payment?
+  receiptAttempts        ReceiptAttempt[]
+  inventoryMovements     InventoryMovement[]
+  notifications          Notification[]
+
+  @@unique([userId, checkoutIdempotencyKey])
+  @@index([userId, createdAt])
+  @@index([status, expiresAt])
+}
+
+model OrderItem {
+  id                    String  @id @default(cuid())
+  orderId               String
+  productId             String
+  productNameSnapshot   String
+  brandSnapshot         String
+  concentrationSnapshot String
+  unitPriceMmk          Int
+  quantity              Int
+  order                 Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product               Product @relation(fields: [productId], references: [id], onDelete: Restrict)
+
+  @@index([productId])
+}
+
+model Reservation {
+  id        String           @id @default(cuid())
+  orderId   String
+  productId String
+  quantity  Int
+  state     ReservationState @default(ACTIVE)
+  expiresAt DateTime
+  createdAt DateTime         @default(now())
+  updatedAt DateTime         @updatedAt
+  order     Order            @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product   Product          @relation(fields: [productId], references: [id], onDelete: Restrict)
+
+  @@unique([orderId, productId])
+  @@index([productId, state, expiresAt])
+}
+
+model Payment {
+  id                     String        @id @default(cuid())
+  orderId                String        @unique
+  status                 PaymentStatus @default(PENDING)
+  verifiedTransactionRef String?       @unique
+  verifiedAmountMmk      Int?
+  verifiedByTelegramId   BigInt?
+  rejectionReason        String?
+  reviewedAt             DateTime?
+  createdAt              DateTime      @default(now())
+  updatedAt              DateTime      @updatedAt
+  order                  Order         @relation(fields: [orderId], references: [id], onDelete: Cascade)
+}
+
+model ReceiptAttempt {
+  id                String        @id @default(cuid())
+  orderId           String
+  source            ReceiptSource
+  telegramFileId    String?
+  telegramMessageId BigInt?
+  privateStorageKey String?
+  submissionKey     String
+  createdAt         DateTime      @default(now())
+  order             Order         @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@unique([orderId, submissionKey])
+  @@index([orderId, createdAt])
+}
+
+model InventoryMovement {
+  id        String          @id @default(cuid())
+  productId String
+  orderId   String?
+  delta     Int
+  reason    InventoryReason
+  actor     String
+  createdAt DateTime        @default(now())
+  product   Product         @relation(fields: [productId], references: [id], onDelete: Restrict)
+  order     Order?          @relation(fields: [orderId], references: [id], onDelete: SetNull)
+
+  @@index([productId, createdAt])
+  @@index([orderId])
+}
+
+model ShopSettings {
+  id                  String   @id @default(cuid())
+  merchantName        String?
+  merchantPhone       String?
+  merchantQrReference String?
+  deliveryEnabled     Boolean  @default(false)
+  pickupEnabled       Boolean  @default(false)
+  deliveryFeeMmk      Int?
+  reservationMinutes  Int      @default(30)
+  updatedAt           DateTime @updatedAt
+}
+
+model AuditEvent {
+  id        String   @id @default(cuid())
+  actor     String
+  userId    String?
+  action    String
+  entityId  String
+  metadata  Json?
+  createdAt DateTime @default(now())
+  user      User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([entityId, createdAt])
+  @@index([userId, createdAt])
+}
+
+model Notification {
+  id           String            @id @default(cuid())
+  orderId      String?
+  eventKey     String
+  recipientKey String
+  state        NotificationState @default(PENDING)
+  attempts     Int               @default(0)
+  lastError    String?
+  sentAt       DateTime?
+  createdAt    DateTime          @default(now())
+  updatedAt    DateTime          @updatedAt
+  order        Order?            @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@unique([eventKey, recipientKey])
+  @@index([state, updatedAt])
+}
+
+model WebhookUpdate {
+  id          String       @id @default(cuid())
+  telegramId  BigInt       @unique
+  state       WebhookState @default(RECEIVED)
+  receivedAt  DateTime     @default(now())
+  processedAt DateTime?
+  lastError   String?
+
+  @@index([state, receivedAt])
+}
