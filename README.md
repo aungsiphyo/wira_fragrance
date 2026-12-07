@@ -126,6 +126,8 @@ Customer routes include `GET /api/payment/:orderId`, `GET /api/payment/:orderId/
 
 The notification outbox is retryable up to three attempts and is processed opportunistically after state-changing requests. `ADMIN_CHAT_ID` remains the required primary notification configuration; every additional ID in `ADMIN_TELEGRAM_IDS` also receives admin review notifications, with duplicate IDs removed. Each recipient must have started a private chat with the bot. It intentionally does not claim exactly-once Telegram delivery and still needs a scheduled worker before production. Receipt retention/deletion policy and the final payment enablement decision require owner approval.
 
+Admin mutations in Telegram WebView use a session-bound CSRF token from `GET /api/auth/csrf`. This keeps approve/reject, settings, QR upload, product and inventory actions protected when Telegram does not send a same-origin `Origin` header. Telegram `initData` signature validation and the admin allowlist remain required. After deploying this fix, reopen the Admin Mini App, open a payment-review order, enter the verified transaction reference, and use the approve button again.
+
 ## Phase 1 verification
 
 Automated lint, strict type checking, security tests and the production build are run before handoff. Real Telegram testing requires a configured development bot token and an HTTPS URL; no production bot or webhook is registered by this repository.
