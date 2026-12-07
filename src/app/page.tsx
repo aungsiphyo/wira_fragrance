@@ -1,4 +1,5 @@
 import { ArrowRight, ShoppingBag } from "lucide-react";
+import { TelegramAuthBootstrap } from "@/features/telegram/TelegramAuthBootstrap";
 
 export default function HomePage() {
   return (
@@ -15,6 +16,7 @@ export default function HomePage() {
         </header>
 
         <section className="flex flex-1 flex-col justify-center py-16">
+          <TelegramAuthBootstrap />
           <p className="mb-3 text-sm font-medium text-primary">မင်္ဂလာပါ</p>
           <h2 className="max-w-xs text-3xl font-semibold leading-tight tracking-tight">Your everyday scent, in a simple 10 ml decant.</h2>
           <p className="mt-4 max-w-sm text-sm leading-7 text-muted-foreground">
