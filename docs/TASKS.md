@@ -112,6 +112,7 @@ One-day prototype is a goal, not a production-readiness guarantee. Complete one 
 - [x] Mini App and bot receipt fallback using the same server-side payment service, ownership checks, JPEG/PNG/WebP signature validation, generated private keys, dedupe and bounded notification retry path.
 - [x] Admin review queue and approve/reject workflow with allowlist authorization, unique normalized transaction reference, audit events, atomic stock finalization and late-receipt exception handling.
 - [x] Customer payment/order status and notification records, admin fulfillment transitions, product editing, private product image upload, inventory adjustments and shop settings.
+- [x] Admin notification fan-out: the required `ADMIN_CHAT_ID` remains the primary target, while unique IDs in `ADMIN_TELEGRAM_IDS` also receive receipt-review and `/admin_test` notifications.
 - [ ] Real Telegram receipt/admin callback test, failed Telegram delivery retry, expired/rejected receipt recovery, duplicate approval/reference concurrency and final-stock stress test on an isolated disposable Neon branch.
 
 ### Phase 4 verification

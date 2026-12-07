@@ -5,7 +5,7 @@ import { Prisma, type ReceiptSource } from "@prisma/client";
 import { z } from "zod";
 import { assertAdminTelegramId } from "@/lib/server/admin";
 import { db } from "@/lib/server/db";
-import { getAdminTelegramIds, getEnv } from "@/lib/server/env";
+import { getAdminNotificationChatIds, getAdminTelegramIds } from "@/lib/server/env";
 import { deletePrivateObject, downloadPrivateObject, uploadPrivateObject } from "@/lib/server/storage";
 
 export const MAX_RECEIPT_BYTES = 5_000_000;
@@ -158,7 +158,12 @@ export async function submitReceipt(input: {
       await tx.payment.update({ where: { orderId: order.id }, data: { status: late ? "EXCEPTION" : "REVIEW", rejectionReason: null, reviewedAt: null } });
       await tx.order.update({ where: { id: order.id }, data: { status: reviewStatus } });
       await tx.notification.create({ data: { orderId: order.id, eventKey: `receipt-submitted:${receipt.id}`, recipientKey: `telegram:${input.telegramUserId.toString()}` } });
-      if (getEnv().ADMIN_CHAT_ID) await tx.notification.create({ data: { orderId: order.id, eventKey: `receipt-review:${receipt.id}`, recipientKey: `admin:${getEnv().ADMIN_CHAT_ID}` } });
+      const adminChatIds = getAdminNotificationChatIds();
+      if (adminChatIds.length > 0) {
+        await tx.notification.createMany({
+          data: adminChatIds.map((chatId) => ({ orderId: order.id, eventKey: `receipt-review:${receipt.id}`, recipientKey: `admin:${chatId}` })),
+        });
+      }
       return { receiptId: receipt.id, status: reviewStatus, duplicate: false };
     }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable, timeout: 30_000, maxWait: 10_000 });
     if (result.duplicate) await deletePrivateObject(storageKey).catch(() => undefined);

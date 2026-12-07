@@ -4,7 +4,7 @@ import { randomBytes } from "node:crypto";
 import { Bot, InlineKeyboard, type Context } from "grammy";
 import { db } from "@/lib/server/db";
 import { isAdminTelegramId } from "@/lib/server/admin";
-import { getEnv } from "@/lib/server/env";
+import { getAdminNotificationChatIds, getEnv } from "@/lib/server/env";
 import { PaymentError, MAX_RECEIPT_BYTES, submitReceipt } from "@/lib/server/payment";
 import { processPendingNotifications } from "@/lib/server/notifications";
 
@@ -113,9 +113,12 @@ export function configureBot(target: Bot): Bot {
   });
   target.command("admin_test", async (ctx) => {
     if (!ctx.from || !isAdminTelegramId(ctx.from.id)) { await ctx.reply("ခွင့်ပြုချက်မရှိပါ။"); return; }
-    if (!getEnv().ADMIN_CHAT_ID) { await ctx.reply("Admin notification configuration မပြည့်စုံသေးပါ။"); return; }
-    await ctx.api.sendMessage(getEnv().ADMIN_CHAT_ID, "Wira Fragrance admin test notification အောင်မြင်ပါသည်။");
-    await ctx.reply("Admin test notification အောင်မြင်ပါသည်။");
+    const adminChatIds = getAdminNotificationChatIds();
+    if (adminChatIds.length === 0) { await ctx.reply("Admin notification configuration မပြည့်စုံသေးပါ။"); return; }
+    const deliveries = await Promise.allSettled(adminChatIds.map((chatId) => ctx.api.sendMessage(chatId, "Wira Fragrance admin test notification အောင်မြင်ပါသည်။")));
+    const failedCount = deliveries.filter((delivery) => delivery.status === "rejected").length;
+    if (failedCount === deliveries.length) { await ctx.reply("Admin notification ပို့မရသေးပါ။"); return; }
+    await ctx.reply(failedCount === 0 ? "Admin test notification အောင်မြင်ပါသည်။" : "Admin test notification ကို လက်ခံနိုင်သော Admin ဆီ ပို့ပြီးပါပြီ။");
   });
 
   target.callbackQuery("receipt:start", async (ctx) => { await ctx.answerCallbackQuery(); await promptReceipt(ctx); });

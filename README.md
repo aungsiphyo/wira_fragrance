@@ -124,7 +124,7 @@ The supplied development KBZPay name, phone and QR are stored in the linked deve
 
 Customer routes include `GET /api/payment/:orderId`, `GET /api/payment/:orderId/qr`, `POST /api/payment/:orderId/receipt` and authenticated receipt retrieval. Admin routes cover dashboard, order review/approval/rejection, fulfillment transitions, settings, QR upload, product CRUD, product image upload, inventory adjustments and failed notification retry. Catalog images are application-proxied from the still-private bucket under a `catalog/` prefix; receipt and payment keys are not anonymously served.
 
-The notification outbox is retryable up to three attempts and is processed opportunistically after state-changing requests. It intentionally does not claim exactly-once Telegram delivery and still needs a scheduled worker before production. Receipt retention/deletion policy and the final payment enablement decision require owner approval.
+The notification outbox is retryable up to three attempts and is processed opportunistically after state-changing requests. `ADMIN_CHAT_ID` remains the required primary notification configuration; every additional ID in `ADMIN_TELEGRAM_IDS` also receives admin review notifications, with duplicate IDs removed. Each recipient must have started a private chat with the bot. It intentionally does not claim exactly-once Telegram delivery and still needs a scheduled worker before production. Receipt retention/deletion policy and the final payment enablement decision require owner approval.
 
 ## Phase 1 verification
 

@@ -50,3 +50,16 @@ export function assertProductionReadyEnv() {
 export function getAdminTelegramIds() {
   return getEnv().ADMIN_TELEGRAM_IDS.split(",").map((id) => id.trim()).filter(Boolean);
 }
+
+export function getAdminNotificationChatIdsFromValues(adminChatId: string, adminTelegramIds: string) {
+  if (!adminChatId.trim()) return [];
+  return [...new Set([
+    adminChatId.trim(),
+    ...adminTelegramIds.split(",").map((id) => id.trim()).filter(Boolean),
+  ])];
+}
+
+export function getAdminNotificationChatIds() {
+  const env = getEnv();
+  return getAdminNotificationChatIdsFromValues(env.ADMIN_CHAT_ID, env.ADMIN_TELEGRAM_IDS);
+}

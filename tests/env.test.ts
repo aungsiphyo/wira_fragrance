@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseServerEnv } from "@/lib/server/env";
+import { getAdminNotificationChatIdsFromValues, parseServerEnv } from "@/lib/server/env";
 import { isAdminTelegramId } from "@/lib/server/admin";
 
 const required = {
@@ -26,5 +26,10 @@ describe("server environment", () => {
     process.env.ADMIN_TELEGRAM_IDS = "";
     process.env.ADMIN_CHAT_ID = "";
     expect(isAdminTelegramId(42)).toBe(false);
+  });
+
+  it("fans out admin notifications to the primary chat and allowlisted admins", () => {
+    expect(getAdminNotificationChatIdsFromValues("1859688690", "1859688690,8218613927")).toEqual(["1859688690", "8218613927"]);
+    expect(getAdminNotificationChatIdsFromValues("", "1859688690,8218613927")).toEqual([]);
   });
 });
