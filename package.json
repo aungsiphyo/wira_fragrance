@@ -16,6 +16,7 @@
     "db:migrate": "prisma migrate dev",
     "db:seed": "prisma db seed",
     "db:import-catalog": "tsx --env-file=.env.local scripts/import-actual-catalog.ts",
+    "db:configure-development-payment": "node --env-file=.env.local scripts/configure-development-payment.mjs",
     "telegram:set-webhook": "tsx --env-file=.env.local scripts/telegram-set-webhook.ts",
     "telegram:webhook-info": "tsx --env-file=.env.local scripts/telegram-webhook-info.ts",
     "telegram:remove-webhook": "tsx --env-file=.env.local scripts/telegram-remove-webhook.ts",

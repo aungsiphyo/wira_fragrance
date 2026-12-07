@@ -46,7 +46,7 @@ npm run telegram:remove-webhook # cleanup when finished
 
 Message the bot with `/myid` in a private chat to retrieve the numeric user and chat IDs, then place the admin values in `.env.local`. Test the Mini App from the bot's Shop button inside a real Telegram client; the app does not provide a public mock-authentication bypass.
 
-Phase 1 authenticates raw `Telegram.WebApp.initData` server-side, issues a signed HttpOnly session cookie, and uses the existing Prisma `WebhookUpdate` model for retryable duplicate-update protection. `/start`, `/help`, `/myid`, the Shop menu/button, and the “ကျွန်ုပ်၏ အော်ဒါများ” Mini App button are available. Payment operations remain intentionally out of scope until Phase 4.
+Phase 1 authenticates raw `Telegram.WebApp.initData` server-side, issues a signed HttpOnly session cookie, and uses the existing Prisma `WebhookUpdate` model for retryable duplicate-update protection. `/start`, `/help`, `/myid`, the Shop menu/button, and the “ကျွန်ုပ်၏ အော်ဒါများ” Mini App button are available.
 
 Validation commands:
 
@@ -83,7 +83,7 @@ The private bucket was tested with the Files SDK: a harmless text object uploade
 
 The Prisma schema and initial migration define users, products, carts, checkout drafts, orders, order items, reservations, payments, receipts, inventory movements, shop settings, audits, notifications and webhook deduplication. Database checks enforce nonnegative MMK/stock/quantities, `reserved <= onHand`, and order total arithmetic. A partial unique index permits only one active unpaid/review/exception order per user.
 
-The initial foundation seed was intentionally conservative. The current development catalog is maintained by the approved Phase 2.1 import workflow; the Phase 3 seed additionally creates only a labelled development `ShopSettings` row and never creates merchant or payment credentials. Never run migrations or seeds against production without an explicit reviewed database target.
+The initial foundation seed was intentionally conservative. The current development catalog is maintained by the approved Phase 2.1 import workflow; the Phase 3 seed creates only a labelled development `ShopSettings` row and never overwrites owner-managed payment settings. Supplied KBZPay details and the QR are configured only in the ignored development database/private bucket; no payment values are committed to source control.
 
 ## Phase 3 checkout and orders
 
@@ -96,7 +96,7 @@ Customer flow:
 1. Add products to the persistent cart and open `ငွေချေရန် ဆက်သွားမည်`.
 2. Enter a name and phone number, choose delivery or pickup, and use the development township when testing delivery.
 3. Submit once; retrying the same request is idempotent. The order page shows the public order code and pending payment state.
-4. Use `ကျွန်ုပ်၏ အော်ဒါများ` or `/orders` to recover a pending order. The payment page intentionally shows a Phase 4 message and no real payment destination.
+4. Use `ကျွန်ုပ်၏ အော်ဒါများ` or `/orders` to recover a pending order. The payment page restores the order total and payment state; it shows the safe disabled state until an authorized admin enables development payment settings.
 5. Cancel a pending order from its detail page to release its provisional reservation.
 
 API routes added in this phase are `GET /api/checkout`, `PUT /api/checkout/draft`, `POST /api/orders`, `GET /api/orders`, `GET /api/orders/:id`, and `POST /api/orders/:id/cancel`. Mutations require the verified Telegram session plus same-origin or session-bound CSRF protection.
@@ -114,7 +114,17 @@ Phase 3 verification on the linked development branch: migration status is up to
 
 ## Scope boundary
 
-Phase 0 and Phase 0.1 provide the project foundation, isolated Neon development database and private Object Storage bucket. Phase 1 adds Telegram identity, bot entry, webhook handling, admin identity utilities and the minimal neutral-first Telegram-aware shell. Phase 2 and Phase 2.1 add the approved catalog and persistent cart. Phase 3 adds checkout, provisional reservations and order recovery. Payment, receipt handling, approval, fulfilment operations and production deployment remain for later approved phases.
+Phase 0 and Phase 0.1 provide the project foundation, isolated Neon development database and private Object Storage bucket. Phase 1 adds Telegram identity, bot entry, webhook handling, admin identity utilities and the minimal neutral-first Telegram-aware shell. Phase 2 and Phase 2.1 add the approved catalog and persistent cart. Phase 3 adds checkout, provisional reservations and order recovery. Phase 4 adds the development-safe KBZPay payment workflow, private receipt storage, admin review, inventory finalization, fulfillment and shop settings. Production deployment and final real-payment approval remain Phase 5 blockers.
+
+## Phase 4 payment, receipts and admin operations
+
+Phase 4 adds a server-authoritative payment state machine, private receipt uploads through the Neon Files SDK, Telegram receipt fallback, an admin review dashboard, product/inventory controls, shop settings and bounded Telegram notification retries. Receipt submission never confirms an order: only an allowlisted admin can approve an exact amount with a unique normalized transaction reference. Approval consumes reservations and decrements stock atomically once.
+
+The supplied development KBZPay name, phone and QR are stored in the linked development Neon `ShopSettings` row and private `uploads` bucket. `paymentEnabled` remains `false` until the owner reviews the QR and enables it from `/admin/settings`. The QR is served only through an authenticated order route; receipt files remain private and are never placed in `public/`. The admin settings page validates that a name, phone and QR exist before payment can be enabled.
+
+Customer routes include `GET /api/payment/:orderId`, `GET /api/payment/:orderId/qr`, `POST /api/payment/:orderId/receipt` and authenticated receipt retrieval. Admin routes cover dashboard, order review/approval/rejection, fulfillment transitions, settings, QR upload, product CRUD, product image upload, inventory adjustments and failed notification retry. Catalog images are application-proxied from the still-private bucket under a `catalog/` prefix; receipt and payment keys are not anonymously served.
+
+The notification outbox is retryable up to three attempts and is processed opportunistically after state-changing requests. It intentionally does not claim exactly-once Telegram delivery and still needs a scheduled worker before production. Receipt retention/deletion policy and the final payment enablement decision require owner approval.
 
 ## Phase 1 verification
 
@@ -157,4 +167,4 @@ The product-detail mapper and UI normalize missing legacy catalog metadata to em
 
 Cart reads and mutations use bounded Neon transaction timeouts, transient connection retries and coalesced client refreshes. This keeps normal cold-start latency within the client retry window while still returning a clear temporary-unavailable response when the database cannot be reached.
 
-The catalog-phase release blockers are owner confirmation of stock quantities, confirmation of the provisional YSL Y EDP variant, and final permission/approval for the development bottle assets. Phase 3 now provides checkout and provisional reservations; payments, receipts, admin CRUD and production deployment remain out of scope.
+The catalog-phase release blockers are owner confirmation of stock quantities, confirmation of the provisional YSL Y EDP variant, and final permission/approval for the development bottle assets. Phase 4 is implemented for development; production payment enablement, receipt retention policy, scheduled notification delivery, isolated final-stock concurrency testing and deployment remain release blockers.

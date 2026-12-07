@@ -68,17 +68,18 @@ enum WebhookState {
 }
 
 model User {
-  id             String         @id @default(cuid())
-  telegramUserId BigInt         @unique
-  firstName      String
-  lastName       String?
-  username       String?
-  createdAt      DateTime       @default(now())
-  updatedAt      DateTime       @updatedAt
-  cart           Cart?
-  checkoutDraft  CheckoutDraft?
-  orders         Order[]
-  auditEvents    AuditEvent[]
+  id              String           @id @default(cuid())
+  telegramUserId  BigInt           @unique
+  firstName       String
+  lastName        String?
+  username        String?
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+  cart            Cart?
+  checkoutDraft   CheckoutDraft?
+  orders          Order[]
+  auditEvents     AuditEvent[]
+  receiptContexts ReceiptContext[]
 }
 
 model Product {
@@ -163,6 +164,7 @@ model Order {
   township               String?
   address                String?
   orderNotes             String?
+  fulfillmentNote        String?
   subtotalMmk            Int
   deliveryFeeMmk         Int
   totalMmk               Int
@@ -180,6 +182,7 @@ model Order {
   receiptAttempts        ReceiptAttempt[]
   inventoryMovements     InventoryMovement[]
   notifications          Notification[]
+  receiptContexts        ReceiptContext[]
 
   @@unique([userId, checkoutIdempotencyKey])
   @@index([userId, createdAt])
@@ -187,18 +190,18 @@ model Order {
 }
 
 model OrderItem {
-  id                    String  @id @default(cuid())
-  orderId               String
-  productId             String
-  productNameSnapshot   String
-  brandSnapshot         String
-  concentrationSnapshot String
-  volumeMlSnapshot      Int
+  id                     String  @id @default(cuid())
+  orderId                String
+  productId              String
+  productNameSnapshot    String
+  brandSnapshot          String
+  concentrationSnapshot  String
+  volumeMlSnapshot       Int
   imageReferenceSnapshot String?
-  unitPriceMmk          Int
-  quantity              Int
-  order                 Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
-  product               Product @relation(fields: [productId], references: [id], onDelete: Restrict)
+  unitPriceMmk           Int
+  quantity               Int
+  order                  Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product                Product @relation(fields: [productId], references: [id], onDelete: Restrict)
 
   @@index([productId])
 }
@@ -240,6 +243,9 @@ model ReceiptAttempt {
   telegramFileId    String?
   telegramMessageId BigInt?
   privateStorageKey String?
+  mimeType          String?
+  sizeBytes         Int?
+  sha256            String?
   submissionKey     String
   createdAt         DateTime      @default(now())
   order             Order         @relation(fields: [orderId], references: [id], onDelete: Cascade)
@@ -273,8 +279,26 @@ model ShopSettings {
   supportedTownships  String[] @default([])
   deliveryFeeMmk      Int?
   reservationMinutes  Int      @default(30)
+  paymentEnabled      Boolean  @default(false)
+  paymentInstructions String?
+  lowStockThreshold   Int      @default(2)
+  supportContact      String?
   isDevelopment       Boolean  @default(true)
   updatedAt           DateTime @updatedAt
+}
+
+model ReceiptContext {
+  id        String   @id @default(cuid())
+  token     String   @unique
+  userId    String
+  orderId   String
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  order     Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([userId, expiresAt])
+  @@index([orderId, expiresAt])
 }
 
 model AuditEvent {

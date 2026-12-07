@@ -108,11 +108,21 @@ One-day prototype is a goal, not a production-readiness guarantee. Complete one 
 - Remaining Phase 3 QA blocker: a competing-final-unit stress test has not been run against the shared development branch because it would require deliberately contending on owner-visible stock. Run it against a separate disposable development/test branch before production readiness.
 
 ## Phase 4 — KBZPay and receipts
-- [ ] Configurable real merchant account/QR with safe missing-config state, copy controls, payment page, upload preview.
-- [ ] Mini App and bot receipt fallback using same order service, ownership checks, file validation, receipt references, dedupe and notification/retry path.
-- [ ] Admin review queue and bot approve/reject workflow with unique verified transaction reference, audit and atomic stock finalization. Late receipt exception handling.
-- [ ] Customer order history/status and notifications, admin fulfillment updates.
-- [ ] Test reload/app switching, screenshot from both paths, failed Telegram send, expired/rejected receipt, duplicate approval and duplicate transaction ID. No simulated approval treated as real payment.
+- [x] Configurable development merchant account/QR with safe missing-config state, copy controls, payment page, upload preview and explicit disabled-by-default payment flag.
+- [x] Mini App and bot receipt fallback using the same server-side payment service, ownership checks, JPEG/PNG/WebP signature validation, generated private keys, dedupe and bounded notification retry path.
+- [x] Admin review queue and approve/reject workflow with allowlist authorization, unique normalized transaction reference, audit events, atomic stock finalization and late-receipt exception handling.
+- [x] Customer payment/order status and notification records, admin fulfillment transitions, product editing, private product image upload, inventory adjustments and shop settings.
+- [ ] Real Telegram receipt/admin callback test, failed Telegram delivery retry, expired/rejected receipt recovery, duplicate approval/reference concurrency and final-stock stress test on an isolated disposable Neon branch.
+
+### Phase 4 verification
+
+- Migration `20261207164012_phase4_payment_admin` and constraint migration `20261207211000_phase4_constraints` were applied to the linked development Neon branch without resetting existing tables or orders. `prisma migrate status` reports the database is up to date.
+- The schema now includes receipt content metadata, persistent Telegram receipt selection context, fulfillment notes, payment configuration, support contact and low-stock threshold. The `ShopSettings` check constraint prevents enabling payment without merchant name, phone and QR.
+- Development database verification found five approved non-sample products, existing development users/orders preserved, all Phase 4 tables present, a private QR object readable with authenticated Files SDK access, and anonymous object access denied with HTTP 403. A temporary PNG upload/download/delete smoke test left no object behind.
+- The supplied KBZPay QR and merchant details were configured only in development. `paymentEnabled=false` and `isDevelopment=true` remain intentional until the owner reviews and enables payment from the admin settings page.
+- Local smoke checks: `/api/health` returned 200, the home page returned 200, unauthenticated admin returned 403, and unauthenticated payment access returned 401. No payment was approved and no production resource was touched.
+- Automated verification: lint passed, `npm run typecheck` passed, production build passed, 32 default tests passed and 1 optional database integration test was skipped. The optional integration test remains skipped because the final-stock concurrency test must use a disposable branch, not the shared development branch.
+- Remaining Phase 4 blockers: real Telegram receipt/admin callback testing, explicit owner payment enablement, receipt retention/deletion policy, scheduled notification worker, product-create/image-management UX refinement, and isolated concurrency testing.
 
 ## Phase 5 — QA and deployment
 - [ ] Lint, typecheck, tests, build and integration suite with separate test DB; verify all SRS acceptance criteria.
