@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { findMany, findFirst } = vi.hoisted(() => ({ findMany: vi.fn(), findFirst: vi.fn() }));
-vi.mock("@/lib/server/db", () => ({ db: { product: { findMany, findFirst } } }));
+const { findMany, findFirst, transaction, reservationFindMany } = vi.hoisted(() => ({ findMany: vi.fn(), findFirst: vi.fn(), transaction: vi.fn(), reservationFindMany: vi.fn() }));
+vi.mock("@/lib/server/db", () => ({ db: { product: { findMany, findFirst }, $transaction: transaction, reservation: { findMany: reservationFindMany } } }));
 
 import { getActiveProduct, getActiveProducts } from "@/features/catalog/server";
 
@@ -11,7 +11,7 @@ const product = {
   suitableFor: "အေးမြလန်းဆန်းသော ရနံ့ကြိုက်သူများ", occasions: "Daily Use", recommendedWeather: "Warm, Hot", researchSource: "https://example.com/source", imageReference: null, priceMmk: 30000, onHand: 5, reserved: 2, isSample: false,
 };
 
-beforeEach(() => { findMany.mockReset(); findFirst.mockReset(); });
+beforeEach(() => { findMany.mockReset(); findFirst.mockReset(); reservationFindMany.mockReset(); transaction.mockReset(); reservationFindMany.mockResolvedValue([]); transaction.mockImplementation((work: (tx: unknown) => unknown) => work({ reservation: { findMany: reservationFindMany } })); });
 
 describe("catalog queries", () => {
   it("requests active products only and calculates available stock", async () => {

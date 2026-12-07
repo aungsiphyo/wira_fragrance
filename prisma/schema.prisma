@@ -144,7 +144,9 @@ model CheckoutDraft {
   customerName      String?
   phone             String?
   fulfillmentMethod FulfillmentMethod?
+  township          String?
   address           String?
+  orderNotes        String?
   updatedAt         DateTime           @updatedAt
   user              User               @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
@@ -158,10 +160,13 @@ model Order {
   customerName           String
   phone                  String
   fulfillmentMethod      FulfillmentMethod
+  township               String?
   address                String?
+  orderNotes             String?
   subtotalMmk            Int
   deliveryFeeMmk         Int
   totalMmk               Int
+  checkoutRequestHash    String
   merchantNameSnapshot   String?
   merchantPhoneSnapshot  String?
   merchantQrReference    String?
@@ -188,6 +193,8 @@ model OrderItem {
   productNameSnapshot   String
   brandSnapshot         String
   concentrationSnapshot String
+  volumeMlSnapshot      Int
+  imageReferenceSnapshot String?
   unitPriceMmk          Int
   quantity              Int
   order                 Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
@@ -263,8 +270,10 @@ model ShopSettings {
   merchantQrReference String?
   deliveryEnabled     Boolean  @default(false)
   pickupEnabled       Boolean  @default(false)
+  supportedTownships  String[] @default([])
   deliveryFeeMmk      Int?
   reservationMinutes  Int      @default(30)
+  isDevelopment       Boolean  @default(true)
   updatedAt           DateTime @updatedAt
 }
 

@@ -4,6 +4,20 @@ import { actualProducts } from "../src/features/catalog/data/actual-products";
 const prisma = new PrismaClient();
 
 async function main() {
+  await prisma.shopSettings.upsert({
+    where: { id: "default" },
+    update: {},
+    create: {
+      id: "default",
+      deliveryEnabled: true,
+      pickupEnabled: true,
+      supportedTownships: ["ရန်ကုန် (စမ်းသပ်မှု)"],
+      deliveryFeeMmk: 3000,
+      reservationMinutes: 30,
+      isDevelopment: true,
+    },
+  });
+
   const result = await prisma.product.createMany({
     data: actualProducts.map((product) => ({
       slug: product.slug,

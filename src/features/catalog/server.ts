@@ -1,6 +1,7 @@
 import "server-only";
 
 import { db } from "@/lib/server/db";
+import { reconcileExpiredReservationsForProducts } from "@/lib/server/reservations";
 import type { CatalogProduct } from "@/features/catalog/types";
 
 function toCatalogProduct(product: {
@@ -61,6 +62,11 @@ export async function getActiveProducts() {
     where: { active: true },
     orderBy: [{ brand: "asc" }, { name: "asc" }],
   });
+  const released = await reconcileExpiredReservationsForProducts(products.map((product) => product.id));
+  if (released > 0) {
+    const currentProducts = await db.product.findMany({ where: { active: true }, orderBy: [{ brand: "asc" }, { name: "asc" }] });
+    return currentProducts.map(toCatalogProduct);
+  }
   return products.map(toCatalogProduct);
 }
 

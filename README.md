@@ -46,7 +46,7 @@ npm run telegram:remove-webhook # cleanup when finished
 
 Message the bot with `/myid` in a private chat to retrieve the numeric user and chat IDs, then place the admin values in `.env.local`. Test the Mini App from the bot's Shop button inside a real Telegram client; the app does not provide a public mock-authentication bypass.
 
-Phase 1 authenticates raw `Telegram.WebApp.initData` server-side, issues a signed HttpOnly session cookie, and uses the existing Prisma `WebhookUpdate` model for retryable duplicate-update protection. `/start`, `/help`, `/myid`, the Shop menu/button, and friendly placeholders for later order features are available. Catalog, cart, checkout, payment and inventory workflows remain intentionally out of scope.
+Phase 1 authenticates raw `Telegram.WebApp.initData` server-side, issues a signed HttpOnly session cookie, and uses the existing Prisma `WebhookUpdate` model for retryable duplicate-update protection. `/start`, `/help`, `/myid`, the Shop menu/button, and the “ကျွန်ုပ်၏ အော်ဒါများ” Mini App button are available. Payment operations remain intentionally out of scope until Phase 4.
 
 Validation commands:
 
@@ -83,11 +83,38 @@ The private bucket was tested with the Files SDK: a harmless text object uploade
 
 The Prisma schema and initial migration define users, products, carts, checkout drafts, orders, order items, reservations, payments, receipts, inventory movements, shop settings, audits, notifications and webhook deduplication. Database checks enforce nonnegative MMK/stock/quantities, `reserved <= onHand`, and order total arithmetic. A partial unique index permits only one active unpaid/review/exception order per user.
 
-The seed creates ten inactive, fictional development products marked `isSample`; it does not create merchant or payment settings. Never run migrations or seeds against production without an explicit reviewed database target.
+The initial foundation seed was intentionally conservative. The current development catalog is maintained by the approved Phase 2.1 import workflow; the Phase 3 seed additionally creates only a labelled development `ShopSettings` row and never creates merchant or payment credentials. Never run migrations or seeds against production without an explicit reviewed database target.
+
+## Phase 3 checkout and orders
+
+Phase 3 adds a persistent checkout draft, development-only delivery/pickup configuration, server-authoritative quote calculation, atomic stock reservations, idempotent order creation, expiry/cancellation release, order history and pending-order recovery. The database remains authoritative for prices, totals, reservations and order ownership.
+
+The seeded development settings are deliberately non-production: delivery and pickup are enabled for the labelled test township `ရန်ကုန် (စမ်းသပ်မှု)`, delivery is 3,000 MMK, and reservations last 30 minutes. Change these only through a reviewed settings/admin workflow before any real use. No merchant name, phone, QR, KBZPay account or payment credential is present.
+
+Customer flow:
+
+1. Add products to the persistent cart and open `ငွေချေရန် ဆက်သွားမည်`.
+2. Enter a name and phone number, choose delivery or pickup, and use the development township when testing delivery.
+3. Submit once; retrying the same request is idempotent. The order page shows the public order code and pending payment state.
+4. Use `ကျွန်ုပ်၏ အော်ဒါများ` or `/orders` to recover a pending order. The payment page intentionally shows a Phase 4 message and no real payment destination.
+5. Cancel a pending order from its detail page to release its provisional reservation.
+
+API routes added in this phase are `GET /api/checkout`, `PUT /api/checkout/draft`, `POST /api/orders`, `GET /api/orders`, `GET /api/orders/:id`, and `POST /api/orders/:id/cancel`. Mutations require the verified Telegram session plus same-origin or session-bound CSRF protection.
+
+Run the optional real development-branch smoke test only against the linked isolated Neon development database:
+
+```bash
+set -a; . ./.env.local; set +a
+RUN_DB_INTEGRATION=1 npm test -- tests/order-integration.test.ts
+```
+
+This creates and removes a temporary test user/order and verifies idempotent retry plus reservation release. A competing-final-unit stress test still belongs on a separate disposable test branch.
+
+Phase 3 verification on the linked development branch: migration status is up to date; the five approved products remain active with 10 development units each; `ShopSettings` is development-only; lint, strict typecheck, 28 default tests, Prisma validation and production build passed; the optional Neon create/retry/cancel/release smoke test passed; and unauthenticated order/checkout API requests returned 401. There are no persisted temporary smoke-test rows or reservations.
 
 ## Scope boundary
 
-Phase 0 and Phase 0.1 provide the project foundation, isolated Neon development database and private Object Storage bucket. Phase 1 adds Telegram identity, bot entry, webhook handling, admin identity utilities and the minimal neutral-first Telegram-aware shell. Catalog, cart, checkout, payment, receipt handling and inventory workflows remain for later approved phases.
+Phase 0 and Phase 0.1 provide the project foundation, isolated Neon development database and private Object Storage bucket. Phase 1 adds Telegram identity, bot entry, webhook handling, admin identity utilities and the minimal neutral-first Telegram-aware shell. Phase 2 and Phase 2.1 add the approved catalog and persistent cart. Phase 3 adds checkout, provisional reservations and order recovery. Payment, receipt handling, approval, fulfilment operations and production deployment remain for later approved phases.
 
 ## Phase 1 verification
 
@@ -116,7 +143,7 @@ Manual Phase 2 testing from the real Telegram Mini App:
 5. Try adding beyond available stock and confirm the action is rejected without reducing inventory.
 6. Remove an item and confirm the empty-cart state appears when the cart is empty.
 
-The development cart migration adds a nullable price-at-add snapshot so a changed product price can be warned about while the current database price remains authoritative. This is not checkout and does not reserve stock.
+The development cart migration adds a nullable price-at-add snapshot so a changed product price can be warned about while the current database price remains authoritative. Checkout now revalidates that snapshot against the current database price and reserves only after a successful server-side quote check.
 
 ## Phase 2.1 actual catalog and UI refinement
 
@@ -130,4 +157,4 @@ The product-detail mapper and UI normalize missing legacy catalog metadata to em
 
 Cart reads and mutations use bounded Neon transaction timeouts, transient connection retries and coalesced client refreshes. This keeps normal cold-start latency within the client retry window while still returning a clear temporary-unavailable response when the database cannot be reached.
 
-Release blockers are owner confirmation of stock quantities, confirmation of the provisional YSL Y EDP variant, and final permission/approval for the development bottle assets. This phase does not implement checkout, order creation, stock reservation, payments, receipts, admin CRUD or production deployment.
+The catalog-phase release blockers are owner confirmation of stock quantities, confirmation of the provisional YSL Y EDP variant, and final permission/approval for the development bottle assets. Phase 3 now provides checkout and provisional reservations; payments, receipts, admin CRUD and production deployment remain out of scope.

@@ -90,12 +90,22 @@ One-day prototype is a goal, not a production-readiness guarantee. Complete one 
 - The storefront uses five local square development packshots under `public/products/`; they are not hotlinked or generated. Owner usage approval or replacement assets remain required before production publication.
 - Product detail rendering normalizes missing legacy metadata before list parsing; the reported `recommendedWeather.split` runtime error is covered by regression testing.
 - Cart reads and mutations now use bounded Neon transaction timeouts, transient connection retries and coalesced client refreshes after the observed 503/cold-start behavior.
-- Remaining release blockers are owner-confirmed inventory quantities, YSL Y EDP variant confirmation, and final usage approval for the development bottle assets. Checkout, orders, reservations, payments, receipts, admin CRUD and deployment remain out of scope.
+- Remaining catalog release blockers are owner-confirmed inventory quantities, YSL Y EDP variant confirmation, and final usage approval for the development bottle assets. Phase 3 now provides checkout, orders and reservations; payments, receipts, admin CRUD and deployment remain out of scope.
 
 ## Phase 3 — Checkout and stock reservation
-- [ ] Configured delivery/pickup, draft persistence, server-calculated fee and order snapshots.
-- [ ] Atomic checkout, idempotency, per-user active order rule, stock locking/constraints, expiry and cancellation; resume pending order.
-- [ ] Tests for competing final unit, repeated checkout, expired reserve, price changes and authorization; must pass before payment work.
+- [x] Development-only delivery/pickup settings, checkout draft persistence, server-calculated fee and order/item snapshots.
+- [x] Atomic checkout, idempotency, per-user active order rule, conditional stock reservation, lazy expiry, cancellation and pending-order recovery.
+- [x] Checkout rules, quote validation, idempotency hashing, authorization/error paths, and a development Neon create/retry/cancel/release smoke test.
+
+### Phase 3 verification
+
+- Migration `20261207200000_phase3_checkout` was applied to the isolated Neon development branch without resetting data. Existing counts before migration were 0 orders, 2 users and 5 products; current order count is 0 after the temporary smoke test cleanup.
+- Seed preserves the five approved actual products and creates a clearly development-only `ShopSettings` row: delivery and pickup enabled, one labelled test township, 3,000 MMK delivery fee, 30-minute provisional reservation, and `isDevelopment=true`. No merchant or payment credentials were added.
+- Checkout verifies the current cart, current product price/stock, server-calculated delivery fee and totals inside a serializable transaction. It reserves using a conditional update, creates order/item/reservation/payment records atomically, clears only matching cart lines, and returns an existing order for a repeated idempotency key.
+- `PENDING_PAYMENT` and `PAYMENT_REJECTED` reservations can expire lazily; `PAYMENT_REVIEW` and `PAYMENT_EXCEPTION` are not automatically released. Customer cancellation releases each reservation exactly once. Ownership is checked on order reads and cancellation.
+- The Telegram bot order button now opens `/orders`. `/checkout`, `/orders`, `/orders/:id`, and the development-only pending payment page are implemented. Real payment account, QR, receipt upload and approval remain Phase 4.
+- Verification results: lint passed, typecheck passed, default tests passed (28 tests, one optional integration test skipped by default), optional development Neon integration smoke passed (create → idempotent retry → cancel → release; 52 seconds due Neon cold start), Prisma validation passed, migration status is up to date, production build passed, and unauthenticated local API checks returned the expected 401 responses.
+- Remaining Phase 3 QA blocker: a competing-final-unit stress test has not been run against the shared development branch because it would require deliberately contending on owner-visible stock. Run it against a separate disposable development/test branch before production readiness.
 
 ## Phase 4 — KBZPay and receipts
 - [ ] Configurable real merchant account/QR with safe missing-config state, copy controls, payment page, upload preview.

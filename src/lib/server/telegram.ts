@@ -17,7 +17,7 @@ function shopKeyboard() {
   return new InlineKeyboard()
     .webApp("🛍️ ရေမွှေးဝယ်ယူရန်", getEnv().APP_URL)
     .row()
-    .text("📦 ကျွန်ုပ်၏ အော်ဒါများ", "placeholder:orders")
+    .webApp("📦 ကျွန်ုပ်၏ အော်ဒါများ", `${getEnv().APP_URL}/orders`)
     .text("🧾 ငွေလွှဲ Screenshot ပို့ရန်", "placeholder:receipt")
     .row()
     .text("💬 အကူအညီရယူရန်", "placeholder:help");
@@ -36,7 +36,7 @@ export function configureBot(target: Bot): Bot {
   });
 
   target.command("help", async (ctx) => {
-    await ctx.reply("ရေမွှေးရွေးချယ်ရန် Shop ကိုနှိပ်ပါ။ အော်ဒါနှင့် ငွေလွှဲ Screenshot လုပ်ဆောင်ချက်များကို မကြာမီ ထည့်သွင်းပေးပါမည်။", {
+    await ctx.reply("ရေမွှေးရွေးချယ်ရန် Shop ကိုနှိပ်ပါ။ ကျွန်ုပ်၏ အော်ဒါများမှ ယခင်အော်ဒါများကို ပြန်ကြည့်နိုင်ပါတယ်။ ငွေလွှဲ Screenshot လုပ်ဆောင်ချက်ကို Phase 4 တွင် ထည့်သွင်းပါမည်။", {
       reply_markup: shopKeyboard(),
     });
   });
@@ -62,9 +62,9 @@ export function configureBot(target: Bot): Bot {
     await ctx.reply("Admin test notification အောင်မြင်ပါသည်။");
   });
 
-  target.callbackQuery(/^placeholder:(orders|receipt|help)$/, async (ctx) => {
+  target.callbackQuery(/^placeholder:(receipt|help)$/, async (ctx) => {
     await ctx.answerCallbackQuery();
-    await ctx.reply("ဤလုပ်ဆောင်ချက်ကို Phase 2 နှင့် နောက်ပိုင်းတွင် ထည့်သွင်းပေးပါမည်။ အကူအညီလိုပါက ပြန်လည်စမ်းသပ်ပါ။");
+    await ctx.reply("ဤလုပ်ဆောင်ချက်ကို Phase 4 တွင် ထည့်သွင်းပေးပါမည်။ အော်ဒါများကို Shop ထဲရှိ ကျွန်ုပ်၏ အော်ဒါများမှ ကြည့်နိုင်ပါတယ်။");
   });
 
   return target;

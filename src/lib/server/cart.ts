@@ -3,6 +3,7 @@ import "server-only";
 import { Prisma } from "@prisma/client";
 import { db } from "@/lib/server/db";
 import { createCsrfToken } from "@/lib/server/csrf";
+import { reconcileExpiredReservationsForProducts } from "@/lib/server/reservations";
 import type { CartItemView, CartResponse, CartView } from "@/features/cart/types";
 import { calculateCartTotals, getAvailableStock } from "@/features/cart/rules";
 
@@ -108,7 +109,11 @@ async function readCartRecord(userId: string) {
 }
 
 async function reconcileCart(userId: string) {
-  const cart = await readCartRecord(userId);
+  const initialCart = await readCartRecord(userId);
+  if (initialCart && initialCart.items.length > 0) {
+    await reconcileExpiredReservationsForProducts(initialCart.items.map((item) => item.productId));
+  }
+  const cart = initialCart && initialCart.items.length > 0 ? await readCartRecord(userId) : initialCart;
   if (!cart) return { cart: null, warnings: [] as string[] };
 
   const warnings: string[] = [];
