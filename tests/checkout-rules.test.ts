@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { calculateCheckoutSubtotal, calculateDeliveryFee, isSupportedTownship } from "@/features/checkout/rules";
 import { draftSchema, orderRequestSchema } from "@/features/checkout/validation";
 
-const settings = { deliveryEnabled: true, pickupEnabled: true, supportedTownships: ["ရန်ကုန် (စမ်းသပ်မှု)"], deliveryFeeMmk: 3000, reservationMinutes: 30, isDevelopment: true };
+const settings = { deliveryEnabled: true, pickupEnabled: true, supportedTownships: ["ရန်ကုန် (စမ်းသပ်မှု)"], deliveryFeeMmk: 3000, reservationMinutes: 30, isDevelopment: true, paymentSimulationEnabled: true };
 
 describe("checkout business rules", () => {
   it("calculates integer subtotal and configured delivery fee", () => {

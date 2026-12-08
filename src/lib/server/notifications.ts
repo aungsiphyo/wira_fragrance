@@ -53,6 +53,7 @@ async function sendJob(job: {
   const items = order.items.map((item) => `• ${item.brandSnapshot} ${item.productNameSnapshot} × ${item.quantity}`).join("\n");
   const caption = [
     "Wira Fragrance — ငွေလွှဲစစ်ဆေးရန်",
+    ...(order.isTestOrder ? ["⚠️ စမ်းသပ်မှုသာဖြစ်သည် — ငွေအစစ်မလွှဲပါနှင့်"] : []),
     `အော်ဒါ: ${order.publicOrderCode}`,
     `Customer: ${customer}${order.user.username ? ` (@${order.user.username})` : ""}`,
     `ဖုန်း: ${order.phone}`,

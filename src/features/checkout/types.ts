@@ -7,6 +7,7 @@ export type FulfillmentSettingsView = {
   deliveryFeeMmk: number | null;
   reservationMinutes: number;
   isDevelopment: boolean;
+  paymentSimulationEnabled: boolean;
 };
 
 export type CheckoutDraftView = {
@@ -36,6 +37,7 @@ export type OrderView = {
   id: string;
   publicOrderCode: string;
   status: OrderStatus;
+  isTestOrder: boolean;
   customerName: string;
   phone: string;
   fulfillmentMethod: "DELIVERY" | "PICKUP";

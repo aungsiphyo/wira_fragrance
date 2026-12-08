@@ -22,6 +22,11 @@
 - Expiry/cancel/stock edits: transactions; inventory cannot be reduced below current reservation; exactly-once release. Do not delete historical product/order records.
 - External Telegram calls must happen outside inventory transactions. Persist notification intent and attempt status; bounded retries via accessible reconciliation/next requests. No reliance on server memory or promise after request returns. Admin dashboard remains source of truth if notification fails.
 
+## Development payment simulation
+- Simulation is permitted only when the database settings identify a development environment, live payment is disabled, and `paymentSimulationEnabled` is true. The database must reject production or simultaneous live/simulation configuration.
+- Simulation orders and payments are clearly marked, show `စမ်းသပ်မှုသာဖြစ်သည် — ငွေအစစ်မလွှဲပါနှင့်`, never expose a real merchant QR, never reserve/decrement stock, and never contribute to revenue reporting.
+- Test receipt upload and admin approval exercise the same ownership, file validation, allowlist, audit and idempotency paths. A stale approval action returns the current confirmed state; it never repeats the business mutation.
+
 ## Bot fallback and privacy
 - Identify user from verified Telegram webhook update; in private bot chat only for receipt/PII. Ask for explicit order confirmation when more than one plausible order or late order. No blind attachment to arbitrary latest order.
 - If admin has not started bot or has blocked messages, show delivery failure to admin via dashboard; payment record remains intact. Admin buttons use short opaque IDs, recheck authorization and state every time. Approve opens reference entry/confirmation if not already verified.

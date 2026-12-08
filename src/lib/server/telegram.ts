@@ -16,6 +16,7 @@ export const telegramCommands = [
   { command: "start", description: "Wira Fragrance စတင်ရန်" },
   { command: "help", description: "အကူအညီရယူရန်" },
   { command: "myid", description: "မိမိ Telegram ID ကြည့်ရန်" },
+  { command: "admin", description: "ဆိုင်စီမံရန်" },
 ];
 
 function shopKeyboard(telegramUserId?: number) {
@@ -110,6 +111,10 @@ export function configureBot(target: Bot): Bot {
   target.command("myid", async (ctx) => {
     if (ctx.chat.type !== "private" || !ctx.from) { await ctx.reply("ဤ command ကို private chat တွင်သာ အသုံးပြုနိုင်ပါတယ်။"); return; }
     await ctx.reply(`Telegram user ID: ${ctx.from.id}\nChat ID: ${ctx.chat.id}`);
+  });
+  target.command("admin", async (ctx) => {
+    if (!ctx.from || !isAdminTelegramId(ctx.from.id)) { await ctx.reply("ခွင့်ပြုချက်မရှိပါ။"); return; }
+    await ctx.reply("ဆိုင်စီမံရန် Admin Mini App ကို ဖွင့်ပါ။", { reply_markup: new InlineKeyboard().webApp("ဆိုင်စီမံရန်", `${getEnv().APP_URL}/admin`) });
   });
   target.command("admin_test", async (ctx) => {
     if (!ctx.from || !isAdminTelegramId(ctx.from.id)) { await ctx.reply("ခွင့်ပြုချက်မရှိပါ။"); return; }

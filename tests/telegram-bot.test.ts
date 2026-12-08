@@ -17,6 +17,6 @@ describe("Telegram customer commands", () => {
   it("registers /start, /help and /myid without admin configuration", () => {
     const bot = new Bot("test-token", { botInfo: { id: 999, is_bot: true, first_name: "Test Bot", username: "test_bot", can_join_groups: false, can_read_all_group_messages: false, supports_inline_queries: false, can_connect_to_business: false, has_main_web_app: false } });
     expect(() => configureBot(bot)).not.toThrow();
-    expect(telegramCommands.map(({ command }) => command)).toEqual(["start", "help", "myid"]);
+    expect(telegramCommands.map(({ command }) => command)).toEqual(["start", "help", "myid", "admin"]);
   });
 });

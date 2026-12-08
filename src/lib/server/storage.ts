@@ -4,9 +4,10 @@ import { Files } from "files-sdk";
 import { neon } from "files-sdk/neon";
 
 const RECEIPT_BUCKET = "uploads";
+const STORAGE_OPERATION_TIMEOUT_MS = 15_000;
 
 function getFiles() {
-  return new Files({ adapter: neon({ bucket: RECEIPT_BUCKET }) });
+  return new Files({ adapter: neon({ bucket: RECEIPT_BUCKET }), timeout: STORAGE_OPERATION_TIMEOUT_MS });
 }
 
 export function hasPrivateStorageConfiguration() {
@@ -38,4 +39,3 @@ export async function getPrivateObjectUrl(key: string, expiresIn = 300) {
   if (!hasPrivateStorageConfiguration()) throw new Error("Private object storage is not configured");
   return getFiles().url(key, { expiresIn, responseContentDisposition: "inline" });
 }
-

@@ -67,6 +67,7 @@ function settingsView(settings: {
   deliveryFeeMmk: number | null;
   reservationMinutes: number;
   isDevelopment: boolean;
+  paymentSimulationEnabled: boolean;
 }): FulfillmentSettingsView {
   return {
     deliveryEnabled: settings.deliveryEnabled,
@@ -75,6 +76,7 @@ function settingsView(settings: {
     deliveryFeeMmk: settings.deliveryFeeMmk,
     reservationMinutes: settings.reservationMinutes,
     isDevelopment: settings.isDevelopment,
+    paymentSimulationEnabled: settings.paymentSimulationEnabled,
   };
 }
 
@@ -84,6 +86,7 @@ function toOrderView(order: {
   id: string;
   publicOrderCode: string;
   status: OrderView["status"];
+  isTestOrder: boolean;
   customerName: string;
   phone: string;
   fulfillmentMethod: "DELIVERY" | "PICKUP";
@@ -110,6 +113,7 @@ function toOrderView(order: {
     id: order.id,
     publicOrderCode: order.publicOrderCode,
     status: order.status,
+    isTestOrder: order.isTestOrder,
     customerName: order.customerName,
     phone: order.phone,
     fulfillmentMethod: order.fulfillmentMethod,
@@ -241,6 +245,7 @@ export async function createOrder(telegramUserId: bigint, input: OrderRequestInp
     }
     const settings = await tx.shopSettings.findUnique({ where: { id: "default" } });
     if (!settings) throw new OrderError("Checkout settings are not configured", "TEMPORARY_UNAVAILABLE", 503);
+    const isTestOrder = settings.isDevelopment && settings.paymentSimulationEnabled && !settings.paymentEnabled;
     const fulfillment = validateFulfillment(input, settingsView(settings));
     const activeOrder = await tx.order.findFirst({ where: { userId: user.id, status: { in: [...ACTIVE_ORDER_STATUSES] } }, select: { publicOrderCode: true } });
     if (activeOrder) throw new OrderError("You already have an active order", "ACTIVE_ORDER", 409);
@@ -264,14 +269,17 @@ export async function createOrder(telegramUserId: bigint, input: OrderRequestInp
       throw new OrderError("Product price or delivery fee changed", "QUOTE_CHANGED", 409);
     }
     const expiresAt = new Date(Date.now() + settings.reservationMinutes * 60_000);
-    for (const item of cart.items) {
-      const reserved = await tx.$executeRaw`UPDATE "Product" SET "reserved" = "reserved" + ${item.quantity}, "updatedAt" = CURRENT_TIMESTAMP WHERE "id" = ${item.productId} AND "active" = true AND ("onHand" - "reserved") >= ${item.quantity}`;
-      if (reserved !== 1) throw new OrderError("Product stock changed. Please review your cart", "QUOTE_CHANGED", 409);
+    if (!isTestOrder) {
+      for (const item of cart.items) {
+        const reserved = await tx.$executeRaw`UPDATE "Product" SET "reserved" = "reserved" + ${item.quantity}, "updatedAt" = CURRENT_TIMESTAMP WHERE "id" = ${item.productId} AND "active" = true AND ("onHand" - "reserved") >= ${item.quantity}`;
+        if (reserved !== 1) throw new OrderError("Product stock changed. Please review your cart", "QUOTE_CHANGED", 409);
+      }
     }
     const order = await tx.order.create({
       data: {
-        publicOrderCode: `WF-${new Date().toISOString().slice(0, 10).replaceAll("-", "")}-${randomBytes(4).toString("hex").toUpperCase()}`,
+        publicOrderCode: `${isTestOrder ? "WF-TEST" : "WF"}-${new Date().toISOString().slice(0, 10).replaceAll("-", "")}-${randomBytes(4).toString("hex").toUpperCase()}`,
         userId: user.id,
+        isTestOrder,
         checkoutIdempotencyKey: input.idempotencyKey,
         checkoutRequestHash: requestHash,
         customerName: input.customerName.trim(),
@@ -283,10 +291,13 @@ export async function createOrder(telegramUserId: bigint, input: OrderRequestInp
         subtotalMmk,
         deliveryFeeMmk,
         totalMmk,
+        merchantNameSnapshot: isTestOrder ? null : settings.merchantName,
+        merchantPhoneSnapshot: isTestOrder ? null : settings.merchantPhone,
+        merchantQrReference: isTestOrder ? null : settings.merchantQrReference,
         expiresAt,
         items: { create: cart.items.map((item) => ({ productId: item.productId, productNameSnapshot: item.product.name, brandSnapshot: item.product.brand, concentrationSnapshot: item.product.concentration, volumeMlSnapshot: item.product.volumeMl, imageReferenceSnapshot: item.product.imageReference, unitPriceMmk: item.product.priceMmk, quantity: item.quantity })) },
-        reservations: { create: cart.items.map((item) => ({ productId: item.productId, quantity: item.quantity, expiresAt })) },
-        payment: { create: { status: "PENDING" } },
+        reservations: { create: isTestOrder ? [] : cart.items.map((item) => ({ productId: item.productId, quantity: item.quantity, expiresAt })) },
+        payment: { create: { status: "PENDING", isTestPayment: isTestOrder } },
       },
       include: orderInclude,
     });

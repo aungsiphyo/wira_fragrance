@@ -14,7 +14,7 @@ function startOfYangonDay() {
 export async function getAdminDashboard() {
   const start = startOfYangonDay();
   const [verified, orderCount, pendingReviews, fulfillment, lowStock, failedNotifications, settings] = await Promise.all([
-    db.payment.findMany({ where: { status: "VERIFIED", reviewedAt: { gte: start } }, select: { order: { select: { totalMmk: true } } } }),
+    db.payment.findMany({ where: { status: "VERIFIED", reviewedAt: { gte: start }, order: { isTestOrder: false } }, select: { order: { select: { totalMmk: true, isTestOrder: true } } } }),
     db.order.count({ where: { createdAt: { gte: start } } }),
     db.order.count({ where: { status: { in: ["PAYMENT_REVIEW", "PAYMENT_EXCEPTION"] } } }),
     db.order.count({ where: { status: { in: ["CONFIRMED", "PREPARING", "SHIPPED", "READY_FOR_PICKUP"] } } }),
@@ -23,7 +23,7 @@ export async function getAdminDashboard() {
     db.shopSettings.findUnique({ where: { id: "default" } }),
   ]);
   const threshold = settings?.lowStockThreshold ?? 2;
-  return { revenueMmk: verified.reduce((sum, row) => sum + row.order.totalMmk, 0), orderCount, pendingReviews, fulfillment, lowStock: lowStock.filter((item) => item.onHand - item.reserved <= threshold), failedNotifications, reportingTimezone: "Asia/Yangon" };
+  return { revenueMmk: verified.reduce((sum, row) => sum + (row.order.isTestOrder ? 0 : row.order.totalMmk), 0), orderCount, pendingReviews, fulfillment, lowStock: lowStock.filter((item) => item.onHand - item.reserved <= threshold), failedNotifications, reportingTimezone: "Asia/Yangon" };
 }
 
 export async function listAdminOrders(status?: string, cursor?: string) {
@@ -39,7 +39,7 @@ export async function getAdminOrder(orderId: string) {
 }
 
 export async function listAdminNotifications() {
-  return db.notification.findMany({ where: { state: "FAILED" }, orderBy: { updatedAt: "desc" }, take: 50 });
+  return db.notification.findMany({ where: { state: "FAILED" }, include: { order: { select: { publicOrderCode: true } } }, orderBy: { updatedAt: "desc" }, take: 50 });
 }
 
 export const settingsInputSchema = z.object({
@@ -55,6 +55,7 @@ export const settingsInputSchema = z.object({
   reservationMinutes: z.number().int().min(5).max(1440),
   supportContact: z.string().trim().max(200).nullable(),
   lowStockThreshold: z.number().int().min(0).max(1000),
+  paymentSimulationEnabled: z.boolean().default(false),
 });
 
 export async function getAdminSettings() {
@@ -63,11 +64,18 @@ export async function getAdminSettings() {
 
 export async function updateAdminSettings(input: unknown, adminTelegramId: bigint) {
   const parsed = settingsInputSchema.parse(input);
+  const current = await db.shopSettings.findUnique({ where: { id: "default" }, select: { isDevelopment: true } });
+  assertPaymentModeSafe(parsed.paymentEnabled, parsed.paymentSimulationEnabled, current?.isDevelopment ?? true);
   assertPaymentSettingsComplete(parsed);
   return db.shopSettings.upsert({ where: { id: "default" }, update: parsed, create: { id: "default", ...parsed, isDevelopment: true } }).then(async (settings) => {
     await db.auditEvent.create({ data: { actor: adminTelegramId.toString(), action: "SHOP_SETTINGS_UPDATED", entityId: settings.id, metadata: { paymentEnabled: settings.paymentEnabled, deliveryEnabled: settings.deliveryEnabled, pickupEnabled: settings.pickupEnabled } } });
     return settings;
   });
+}
+
+export function assertPaymentModeSafe(paymentEnabled: boolean, paymentSimulationEnabled: boolean, isDevelopment: boolean) {
+  if (paymentSimulationEnabled && !isDevelopment) throw new Error("Payment simulation is available only in development");
+  if (paymentSimulationEnabled && paymentEnabled) throw new Error("Payment simulation and live payment cannot be enabled together");
 }
 
 export function assertPaymentSettingsComplete(settings: z.infer<typeof settingsInputSchema>) {
@@ -77,27 +85,27 @@ export function assertPaymentSettingsComplete(settings: z.infer<typeof settingsI
 export const productInputSchema = z.object({
   slug: z.string().trim().min(2).max(120).regex(/^[a-z0-9-]+$/),
   brand: z.string().trim().min(1).max(100),
-  displayBrand: z.string().trim().max(100).nullable(),
+  displayBrand: z.string().trim().max(100).nullable().optional().default(null),
   name: z.string().trim().min(1).max(120),
   concentration: z.string().trim().min(1).max(120),
-  shortDescription: z.string().trim().max(1000),
-  description: z.string().trim().min(1).max(10000),
-  scentProfile: z.string().trim().max(500),
-  topNotes: z.array(z.string().trim().min(1).max(80)).max(20),
-  middleNotes: z.array(z.string().trim().min(1).max(80)).max(20),
-  baseNotes: z.array(z.string().trim().min(1).max(80)).max(20),
-  suitableFor: z.string().trim().max(1000),
-  occasions: z.string().trim().max(1000),
-  recommendedWeather: z.string().trim().max(500),
+  shortDescription: z.string().trim().max(1000).default(""),
+  description: z.string().trim().max(10000).default(""),
+  scentProfile: z.string().trim().max(500).default(""),
+  topNotes: z.array(z.string().trim().min(1).max(80)).max(20).default([]),
+  middleNotes: z.array(z.string().trim().min(1).max(80)).max(20).default([]),
+  baseNotes: z.array(z.string().trim().min(1).max(80)).max(20).default([]),
+  suitableFor: z.string().trim().max(1000).default(""),
+  occasions: z.string().trim().max(1000).default(""),
+  recommendedWeather: z.string().trim().max(500).default(""),
   priceMmk: z.number().int().positive(),
-  active: z.boolean(),
+  active: z.boolean().default(false),
 });
 
 export async function listAdminProducts() { return db.product.findMany({ orderBy: [{ active: "desc" }, { brand: "asc" }, { name: "asc" }] }); }
 
 export async function createAdminProduct(input: unknown, adminTelegramId: bigint) {
   const data = productInputSchema.parse(input);
-  const product = await db.product.create({ data: { ...data, volumeMl: 10, scentProfile: data.scentProfile, isSample: false, onHand: 0, reserved: 0 } });
+  const product = await db.product.create({ data: { ...data, active: false, volumeMl: 10, scentProfile: data.scentProfile, isSample: false, onHand: 0, reserved: 0 } });
   await db.auditEvent.create({ data: { actor: adminTelegramId.toString(), action: "PRODUCT_CREATED", entityId: product.id } });
   return product;
 }
@@ -121,6 +129,10 @@ export async function adjustInventory(id: string, delta: number, reason: "RESTOC
     await tx.auditEvent.create({ data: { actor: adminTelegramId.toString(), action: "INVENTORY_ADJUSTED", entityId: id, metadata: { delta, reason, note } } });
     return tx.product.findUnique({ where: { id } });
   }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable, timeout: 30_000, maxWait: 10_000 });
+}
+
+export async function listInventoryMovements(productId: string) {
+  return db.inventoryMovement.findMany({ where: { productId }, orderBy: { createdAt: "desc" }, take: 100 });
 }
 
 const fulfillmentTransitions: Record<string, string[]> = { CONFIRMED: ["PREPARING"], PREPARING: ["SHIPPED", "READY_FOR_PICKUP"], SHIPPED: ["COMPLETED"], READY_FOR_PICKUP: ["COMPLETED"] };

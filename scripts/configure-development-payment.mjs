@@ -17,10 +17,9 @@ try {
   await files.upload(key, bytes, { contentType: "image/jpeg", cacheControl: "no-store" });
   await prisma.shopSettings.upsert({
     where: { id: "default" },
-    update: { merchantName, merchantPhone, merchantQrReference: key, paymentEnabled: false, paymentInstructions: "KBZPay သို့ အော်ဒါထဲရှိ စုစုပေါင်းပမာဏအတိုင်း ငွေလွှဲပြီး Screenshot တင်ပေးပါ။ ဆိုင်ဘက်မှ စစ်ဆေးပြီးမှ အတည်ပြုပေးပါမည်။", isDevelopment: true },
-    create: { id: "default", merchantName, merchantPhone, merchantQrReference: key, paymentEnabled: false, paymentInstructions: "KBZPay သို့ အော်ဒါထဲရှိ စုစုပေါင်းပမာဏအတိုင်း ငွေလွှဲပြီး Screenshot တင်ပေးပါ။ ဆိုင်ဘက်မှ စစ်ဆေးပြီးမှ အတည်ပြုပေးပါမည်။", deliveryEnabled: true, pickupEnabled: true, supportedTownships: ["ရန်ကုန် (စမ်းသပ်မှု)"], deliveryFeeMmk: 3000, reservationMinutes: 30, isDevelopment: true },
+    update: { merchantName, merchantPhone, merchantQrReference: key, paymentEnabled: false, paymentSimulationEnabled: true, paymentInstructions: "စမ်းသပ်မှုသာဖြစ်သည် — ငွေအစစ်မလွှဲပါနှင့်။ Test receipt ကိုသာ တင်ပေးပါ။", isDevelopment: true },
+    create: { id: "default", merchantName, merchantPhone, merchantQrReference: key, paymentEnabled: false, paymentSimulationEnabled: true, paymentInstructions: "စမ်းသပ်မှုသာဖြစ်သည် — ငွေအစစ်မလွှဲပါနှင့်။ Test receipt ကိုသာ တင်ပေးပါ။", deliveryEnabled: true, pickupEnabled: true, supportedTownships: ["ရန်ကုန် (စမ်းသပ်မှု)"], deliveryFeeMmk: 3000, reservationMinutes: 30, isDevelopment: true },
   });
 } finally {
   await prisma.$disconnect();
 }
-

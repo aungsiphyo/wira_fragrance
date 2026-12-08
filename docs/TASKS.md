@@ -112,9 +112,9 @@ One-day prototype is a goal, not a production-readiness guarantee. Complete one 
 - [x] Mini App and bot receipt fallback using the same server-side payment service, ownership checks, JPEG/PNG/WebP signature validation, generated private keys, dedupe and bounded notification retry path.
 - [x] Admin review queue and approve/reject workflow with allowlist authorization, unique normalized transaction reference, audit events, atomic stock finalization and late-receipt exception handling.
 - [x] Customer payment/order status and notification records, admin fulfillment transitions, product editing, private product image upload, inventory adjustments and shop settings.
-- [x] Admin notification fan-out: the required `ADMIN_CHAT_ID` remains the primary target, while unique IDs in `ADMIN_TELEGRAM_IDS` also receive receipt-review and `/admin_test` notifications.
+- [x] Admin notification fan-out: backward-compatible `ADMIN_CHAT_ID`, optional `ADMIN_CHAT_IDS`, and allowlisted Telegram recipients are deduplicated and delivered as independent notification jobs.
 - [x] Fix Telegram WebView admin mutation requests: admin actions now obtain a session-bound CSRF token and send it with approve/reject, settings, QR, product and inventory mutations while retaining the server-side origin/CSRF guard.
-- [ ] Real Telegram receipt/admin callback test, failed Telegram delivery retry, expired/rejected receipt recovery, duplicate approval/reference concurrency and final-stock stress test on an isolated disposable Neon branch.
+- [ ] Real Telegram receipt/admin callback test, failed Telegram delivery retry, expired/rejected receipt recovery, and final-stock stress test on an isolated disposable Neon branch.
 
 ### Phase 4 verification
 
@@ -124,8 +124,25 @@ One-day prototype is a goal, not a production-readiness guarantee. Complete one 
 - The supplied KBZPay QR and merchant details were configured only in development. `paymentEnabled=false` and `isDevelopment=true` remain intentional until the owner reviews and enables payment from the admin settings page.
 - The reported admin Mini App error `Invalid request origin` was caused by Telegram WebView mutation requests not carrying an `Origin` header accepted by the same-origin fallback. The admin client now requests `/api/auth/csrf` after the allowlisted session is established and sends the returned session-bound token on protected mutations; Telegram signature validation and admin authorization remain unchanged.
 - Local smoke checks: `/api/health` returned 200, the home page returned 200, unauthenticated admin returned 403, and unauthenticated payment access returned 401. No payment was approved and no production resource was touched.
-- Automated verification: lint passed, `npm run typecheck` passed, production build passed, 32 default tests passed and 1 optional database integration test was skipped. The optional integration test remains skipped because the final-stock concurrency test must use a disposable branch, not the shared development branch.
-- Remaining Phase 4 blockers: real Telegram receipt/admin callback testing, explicit owner payment enablement, receipt retention/deletion policy, scheduled notification worker, product-create/image-management UX refinement, and isolated concurrency testing.
+- Automated verification before Phase 4.1: lint passed, `npm run typecheck` passed, production build passed, and the default tests passed with the optional database integration test skipped. The admin WebView CSRF/origin fix is included in the current working tree.
+- Remaining Phase 4 blockers: real Telegram receipt/admin callback testing, explicit owner payment enablement, receipt retention/deletion policy, scheduled notification worker, and isolated concurrency testing.
+
+## Phase 4.1 — Admin refinement and owner acceptance
+- [x] Review Phase 4 environment hygiene, admin authorization, notification fan-out, product management, inventory history, simulation safety, and retry UI.
+- [x] Add `/admin` bot entry and allowlisted Telegram WebApp access; recheck admin identity on every page/API and record Telegram user IDs in audits.
+- [x] Add backward-compatible `ADMIN_CHAT_IDS` recipient configuration with deduplication and independent outbox jobs; document that private chats must start the bot first.
+- [x] Add inactive product draft creation, complete metadata editing, private image preview/replace with old-object cleanup, activate/deactivate controls, inventory restock/correction, and movement history.
+- [x] Add development-only payment simulation with an explicit Burmese no-real-money warning, no QR exposure, no stock/revenue effect, test order markers, and database safety constraint.
+- [x] Return the current confirmed state for stale approval actions and map serializable approval conflicts to a refreshable temporary error.
+- [x] Add failed-notification visibility and bounded manual retry controls in the admin dashboard.
+- [x] Add regression coverage for recipient deduplication, simulation mode safety, inactive product drafts, and admin request protection.
+- [ ] Complete real Telegram receipt/admin callback acceptance, disposable-branch final-stock concurrency, and scheduled notification delivery verification.
+
+### Phase 4.1 verification
+- Migration `20261208100000_phase41_payment_simulation` was applied to the isolated `wira-fragrance-dev` development branch without reset; Prisma migration status is up to date. Development seed preserved the existing managed catalog and no temporary test rows remain.
+- Development settings were verified as non-live: `paymentEnabled=false`, simulation enabled, and `isDevelopment=true`. Simulation orders are marked separately, are not reserved, do not decrement stock, and are excluded from revenue.
+- Private Object Storage remains the `uploads` bucket. The optional live simulation integration test timed out during the external storage operation; it was not reported as a pass. The cleanup query confirmed no temporary database rows, but the timed-out run could not complete a bucket listing, so the full live storage flow remains a blocker. Storage SDK calls now use a bounded timeout.
+- Remaining blockers: owner stock confirmation, YSL variant confirmation, bottle-image usage permission, live payment/merchant verification, receipt retention policy, final-stock concurrency on a disposable branch, scheduled retries, Node 22+ deployment runtime confirmation, and Git history credential cleanup decision. No production resource was changed and no history rewrite/force-push was performed.
 
 ## Phase 5 — QA and deployment
 - [ ] Lint, typecheck, tests, build and integration suite with separate test DB; verify all SRS acceptance criteria.

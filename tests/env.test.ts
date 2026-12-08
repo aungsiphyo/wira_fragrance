@@ -30,6 +30,8 @@ describe("server environment", () => {
 
   it("fans out admin notifications to the primary chat and allowlisted admins", () => {
     expect(getAdminNotificationChatIdsFromValues("1859688690", "1859688690,8218613927")).toEqual(["1859688690", "8218613927"]);
+    expect(getAdminNotificationChatIdsFromValues("1859688690", "1859688690,8218613927", "8218613927,9001")).toEqual(["1859688690", "8218613927", "9001"]);
+    expect(getAdminNotificationChatIdsFromValues("", "", "1859688690,8218613927")).toEqual(["1859688690", "8218613927"]);
     expect(getAdminNotificationChatIdsFromValues("", "1859688690,8218613927")).toEqual([]);
   });
 });

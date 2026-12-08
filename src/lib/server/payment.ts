@@ -64,6 +64,8 @@ export async function getPaymentOrder(telegramUserId: bigint, orderId: string) {
   const { order } = await findOwnedOrder(telegramUserId, orderId);
   const settings = await db.shopSettings.findUnique({ where: { id: "default" } });
   if (!settings) throw new PaymentError("Payment settings are not configured", "TEMPORARY_UNAVAILABLE", 503);
+  const isTestOrder = order.isTestOrder || Boolean(order.payment?.isTestPayment);
+  const paymentEnabledForOrder = !isTestOrder && Boolean(order.merchantQrReference || settings.paymentEnabled);
   return {
     id: order.id,
     publicOrderCode: order.publicOrderCode,
@@ -76,6 +78,7 @@ export async function getPaymentOrder(telegramUserId: bigint, orderId: string) {
     subtotalMmk: order.subtotalMmk,
     deliveryFeeMmk: order.deliveryFeeMmk,
     totalMmk: order.totalMmk,
+    isTestOrder,
     expiresAt: order.expiresAt.toISOString(),
     createdAt: order.createdAt.toISOString(),
     items: order.items.map((item) => ({
@@ -94,10 +97,11 @@ export async function getPaymentOrder(telegramUserId: bigint, orderId: string) {
       receiptCount: order.receiptAttempts.length,
     },
     settings: {
-      paymentEnabled: settings.paymentEnabled,
-      merchantName: settings.paymentEnabled ? settings.merchantName : null,
-      merchantPhone: settings.paymentEnabled ? settings.merchantPhone : null,
-      paymentInstructions: settings.paymentEnabled ? settings.paymentInstructions : null,
+      paymentEnabled: paymentEnabledForOrder,
+      simulationEnabled: isTestOrder,
+      merchantName: paymentEnabledForOrder ? order.merchantNameSnapshot ?? settings.merchantName : null,
+      merchantPhone: paymentEnabledForOrder ? order.merchantPhoneSnapshot ?? settings.merchantPhone : null,
+      paymentInstructions: isTestOrder ? "စမ်းသပ်မှုသာဖြစ်သည် — ငွေအစစ်မလွှဲပါနှင့်။ Test receipt ကိုသာ တင်ပေးပါ။" : paymentEnabledForOrder ? settings.paymentInstructions : null,
       isDevelopment: settings.isDevelopment,
       supportContact: settings.supportContact,
     },
@@ -105,10 +109,12 @@ export async function getPaymentOrder(telegramUserId: bigint, orderId: string) {
 }
 
 export async function getPaymentQr(telegramUserId: bigint, orderId: string) {
-  await findOwnedOrder(telegramUserId, orderId);
+  const { order } = await findOwnedOrder(telegramUserId, orderId);
+  if (order.isTestOrder || order.payment?.isTestPayment) throw new PaymentError("Test payment မှာ QR မလိုပါ", "NOT_FOUND", 404);
   const settings = await db.shopSettings.findUnique({ where: { id: "default" }, select: { paymentEnabled: true, merchantQrReference: true } });
-  if (!settings?.paymentEnabled || !settings.merchantQrReference) throw new PaymentError("Payment QR မရသေးပါ", "NOT_FOUND", 404);
-  const object = await downloadPrivateObject(settings.merchantQrReference);
+  const qrReference = order.merchantQrReference ?? (settings?.paymentEnabled ? settings.merchantQrReference : null);
+  if (!qrReference) throw new PaymentError("Payment QR မရသေးပါ", "NOT_FOUND", 404);
+  const object = await downloadPrivateObject(qrReference);
   return { bytes: object.bytes, contentType: object.contentType || "image/png" };
 }
 
@@ -138,7 +144,10 @@ export async function submitReceipt(input: {
   telegramMessageId?: bigint;
 }) {
   const validated = validateReceiptImage(input.bytes, input.declaredMimeType);
-  const { user } = await findOwnedOrder(input.telegramUserId, input.orderId);
+  const { user, order: initialOrder } = await findOwnedOrder(input.telegramUserId, input.orderId);
+  const settings = await db.shopSettings.findUnique({ where: { id: "default" }, select: { paymentEnabled: true } });
+  const receiptAllowed = initialOrder.isTestOrder || Boolean(initialOrder.merchantQrReference) || Boolean(settings?.paymentEnabled);
+  if (!receiptAllowed) throw new PaymentError("Payment စနစ်ကို မဖွင့်ရသေးပါ", "INVALID_STATE", 409);
   const storageKey = makeReceiptKey(input.orderId, validated.mimeType);
   try {
     await uploadPrivateObject(storageKey, validated.bytes, validated.mimeType);
@@ -198,18 +207,25 @@ export async function approvePayment(input: { orderId: string; adminTelegramId: 
   assertAdminTelegramId(input.adminTelegramId);
   const reference = normalizeTransactionReference(input.transactionReference);
   const admin = input.adminTelegramId.toString();
-  const result = await db.$transaction(async (tx) => {
+  try {
+    return await db.$transaction(async (tx) => {
     const order = await tx.order.findUnique({ where: { id: input.orderId }, include: { payment: true, items: true, reservations: true, user: { select: { telegramUserId: true } } } });
     if (!order || !order.payment) throw new PaymentError("Order not found", "NOT_FOUND", 404);
-    if (order.totalMmk !== input.verifiedAmountMmk) throw new PaymentError("လက်ခံရရှိငွေပမာဏ မကိုက်ညီပါ", "AMOUNT_MISMATCH", 409);
     if (order.payment.status === "VERIFIED") {
-      if (order.payment.verifiedTransactionRef === reference && order.payment.verifiedAmountMmk === input.verifiedAmountMmk) return { status: "CONFIRMED" as const, idempotent: true };
-      throw new PaymentError("Payment has already been verified", "INVALID_STATE", 409);
+      return { status: "CONFIRMED" as const, idempotent: true, alreadyProcessed: true };
     }
+    if (order.totalMmk !== input.verifiedAmountMmk) throw new PaymentError("လက်ခံရရှိငွေပမာဏ မကိုက်ညီပါ", "AMOUNT_MISMATCH", 409);
     const used = await tx.payment.findFirst({ where: { verifiedTransactionRef: reference, NOT: { orderId: order.id } }, select: { orderId: true } });
     if (used) throw new PaymentError("ဤ transaction reference ကို အသုံးပြုပြီးသားပါ", "DUPLICATE_REFERENCE", 409);
     if (!["PAYMENT_REVIEW", "PAYMENT_EXCEPTION"].includes(order.status)) throw new PaymentError("ဤအော်ဒါကို အတည်ပြု၍ မရပါ", "INVALID_STATE", 409);
     const exception = order.status === "PAYMENT_EXCEPTION";
+    if (order.isTestOrder || order.payment.isTestPayment) {
+      await tx.payment.update({ where: { orderId: order.id }, data: { status: "VERIFIED", verifiedTransactionRef: reference, verifiedAmountMmk: input.verifiedAmountMmk, verifiedByTelegramId: input.adminTelegramId, reviewedAt: new Date(), rejectionReason: null } });
+      await tx.order.update({ where: { id: order.id }, data: { status: "CONFIRMED" } });
+      await tx.auditEvent.create({ data: { actor: admin, action: "PAYMENT_APPROVED_TEST", entityId: order.id, metadata: { transactionReference: reference, amountMmk: input.verifiedAmountMmk, isTestOrder: true } } });
+      await tx.notification.create({ data: { orderId: order.id, eventKey: `payment-approved:${order.id}`, recipientKey: `telegram:${order.user.telegramUserId.toString()}` } });
+      return { status: "CONFIRMED" as const, idempotent: false, alreadyProcessed: false, test: true };
+    }
     if (exception && !input.resolveException) throw new PaymentError("Exception order requires explicit resolution", "INVALID_STATE", 409);
     if (!exception && (order.expiresAt <= new Date() || order.reservations.some((reservation) => reservation.state !== "ACTIVE"))) {
       await releaseActiveReservations(tx, order.id);
@@ -237,9 +253,16 @@ export async function approvePayment(input: { orderId: string; adminTelegramId: 
     await tx.order.update({ where: { id: order.id }, data: { status: "CONFIRMED" } });
     await tx.auditEvent.create({ data: { actor: admin, action: "PAYMENT_APPROVED", entityId: order.id, metadata: { transactionReference: reference, amountMmk: input.verifiedAmountMmk } } });
     await tx.notification.create({ data: { orderId: order.id, eventKey: `payment-approved:${order.id}`, recipientKey: `telegram:${order.user.telegramUserId.toString()}` } });
-    return { status: "CONFIRMED" as const, idempotent: false };
-  }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable, timeout: 30_000, maxWait: 10_000 });
-  return result;
+    return { status: "CONFIRMED" as const, idempotent: false, alreadyProcessed: false, test: false };
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable, timeout: 30_000, maxWait: 10_000 });
+  } catch (error) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2034") {
+      const current = await db.order.findUnique({ where: { id: input.orderId }, select: { status: true, payment: { select: { status: true } } } });
+      if (current?.payment?.status === "VERIFIED") return { status: "CONFIRMED" as const, idempotent: true, alreadyProcessed: true };
+      throw new PaymentError("Payment status changed; refresh and review again", "TEMPORARY_UNAVAILABLE", 503);
+    }
+    throw error;
+  }
 }
 
 export const rejectionReasonSchema = z.enum(["INCORRECT_SCREENSHOT", "AMOUNT_MISMATCH", "TRANSACTION_NOT_FOUND", "DUPLICATE_TRANSACTION", "UNREADABLE_RECEIPT", "OTHER"]);

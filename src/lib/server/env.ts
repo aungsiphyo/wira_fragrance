@@ -9,6 +9,10 @@ const adminChatIdSchema = z.string().default("").refine(
   (value) => value === "" || /^-?\d+$/.test(value.trim()),
   "ADMIN_CHAT_ID must be a Telegram chat ID",
 );
+const adminChatIdsSchema = z.string().default("").refine(
+  (value) => value === "" || value.split(",").every((id) => /^-?\d+$/.test(id.trim())),
+  "ADMIN_CHAT_IDS must be a comma-separated list of Telegram chat IDs",
+);
 
 const envSchema = z.object({
   DATABASE_URL: z.string().min(1),
@@ -18,6 +22,7 @@ const envSchema = z.object({
   TELEGRAM_WEBHOOK_SECRET: z.string().min(1),
   ADMIN_TELEGRAM_IDS: adminIdsSchema,
   ADMIN_CHAT_ID: adminChatIdSchema,
+  ADMIN_CHAT_IDS: adminChatIdsSchema,
   SESSION_SECRET: z.string().min(32),
   APP_URL: z.string().url(),
   TELEGRAM_AUTH_MAX_AGE_SECONDS: z.coerce.number().int().positive().default(86400),
@@ -51,15 +56,16 @@ export function getAdminTelegramIds() {
   return getEnv().ADMIN_TELEGRAM_IDS.split(",").map((id) => id.trim()).filter(Boolean);
 }
 
-export function getAdminNotificationChatIdsFromValues(adminChatId: string, adminTelegramIds: string) {
-  if (!adminChatId.trim()) return [];
+export function getAdminNotificationChatIdsFromValues(adminChatId: string, adminTelegramIds: string, adminChatIds = "") {
+  if (!adminChatId.trim() && !adminChatIds.trim()) return [];
   return [...new Set([
-    adminChatId.trim(),
+    ...(adminChatId.trim() ? [adminChatId.trim()] : []),
+    ...adminChatIds.split(",").map((id) => id.trim()).filter(Boolean),
     ...adminTelegramIds.split(",").map((id) => id.trim()).filter(Boolean),
   ])];
 }
 
 export function getAdminNotificationChatIds() {
   const env = getEnv();
-  return getAdminNotificationChatIdsFromValues(env.ADMIN_CHAT_ID, env.ADMIN_TELEGRAM_IDS);
+  return getAdminNotificationChatIdsFromValues(env.ADMIN_CHAT_ID, env.ADMIN_TELEGRAM_IDS, env.ADMIN_CHAT_IDS);
 }

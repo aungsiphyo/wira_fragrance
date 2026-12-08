@@ -4,7 +4,7 @@ Myanmar-first Telegram Mini App MVP for authentic branded perfume 10 ml decants.
 
 ## Local development
 
-Requirements: Node.js 20.9+ and a development PostgreSQL database (Neon is recommended). No production database is needed for Phase 0.
+Requirements: Node.js 22+ and a development PostgreSQL database (Neon is recommended). The current private Files SDK requires Node.js 22 or newer. No production database is needed for Phase 0.
 
 ```bash
 npm install
@@ -60,7 +60,7 @@ npm run build
 
 ## Environment
 
-See [.env.example](./.env.example) for the complete placeholder list. `DATABASE_URL` is the pooled Neon runtime URL; `DIRECT_URL` is the direct connection used by Prisma migrations when required. Phase 1 also requires the Telegram bot, webhook, admin, session and app URL values. Merchant payment details are intentionally not included.
+See [.env.example](./.env.example) for the complete placeholder list. `DATABASE_URL` is the pooled Neon runtime URL; `DIRECT_URL` is the direct connection used by Prisma migrations when required. Phase 1 also requires the Telegram bot, webhook, admin, session and app URL values. `ADMIN_TELEGRAM_IDS` is the numeric authorization allowlist; `ADMIN_CHAT_ID` and optional comma-separated `ADMIN_CHAT_IDS` are notification destinations and must be private chats where the bot has been started. Merchant payment details are intentionally not included.
 
 ### Verified Neon development setup
 
@@ -124,9 +124,23 @@ The supplied development KBZPay name, phone and QR are stored in the linked deve
 
 Customer routes include `GET /api/payment/:orderId`, `GET /api/payment/:orderId/qr`, `POST /api/payment/:orderId/receipt` and authenticated receipt retrieval. Admin routes cover dashboard, order review/approval/rejection, fulfillment transitions, settings, QR upload, product CRUD, product image upload, inventory adjustments and failed notification retry. Catalog images are application-proxied from the still-private bucket under a `catalog/` prefix; receipt and payment keys are not anonymously served.
 
-The notification outbox is retryable up to three attempts and is processed opportunistically after state-changing requests. `ADMIN_CHAT_ID` remains the required primary notification configuration; every additional ID in `ADMIN_TELEGRAM_IDS` also receives admin review notifications, with duplicate IDs removed. Each recipient must have started a private chat with the bot. It intentionally does not claim exactly-once Telegram delivery and still needs a scheduled worker before production. Receipt retention/deletion policy and the final payment enablement decision require owner approval.
+The notification outbox is retryable up to three attempts and is processed opportunistically after state-changing requests. `ADMIN_CHAT_ID` remains supported for backward compatibility; `ADMIN_CHAT_IDS` adds comma-separated private notification chats, and configured allowlisted Telegram IDs remain compatible notification recipients. All recipient keys are deduplicated and delivered independently, so one blocked chat does not suppress another. Each recipient must have started a private chat with the bot. It intentionally does not claim exactly-once Telegram delivery and still needs a scheduled worker before production. Receipt retention/deletion policy and the final payment enablement decision require owner approval.
 
 Admin mutations in Telegram WebView use a session-bound CSRF token from `GET /api/auth/csrf`. This keeps approve/reject, settings, QR upload, product and inventory actions protected when Telegram does not send a same-origin `Origin` header. Telegram `initData` signature validation and the admin allowlist remain required. After deploying this fix, reopen the Admin Mini App, open a payment-review order, enter the verified transaction reference, and use the approve button again.
+
+### Phase 4.1 admin refinement and safe testing
+
+The `/admin` bot command and the `ဆိုင်စီမံရန်` Mini App button are shown only to allowlisted Telegram user IDs. Every admin page and API rechecks the session allowlist server-side; audit records use the authenticated Telegram user ID. A user ID and chat ID often match in a private chat, but they are different concepts and group chat IDs must not be used as the admin authorization allowlist.
+
+The admin product screen can create inactive drafts, edit the complete catalog metadata, preview/replace private catalog images, activate/deactivate products, restock or correct inventory with a reason, and view inventory movement history. New images are persisted before the old catalog object is removed, and failed database updates clean up the new object to avoid orphan files.
+
+Development payment simulation is explicit and isolated: `paymentSimulationEnabled=true` is allowed only with `isDevelopment=true` and `paymentEnabled=false`. Simulation orders use `WF-TEST-*` codes, show `စမ်းသပ်မှုသာဖြစ်သည် — ငွေအစစ်မလွှဲပါနှင့်`, do not display a real QR, do not reserve/decrement stock, and are excluded from revenue. Test receipts and approvals still exercise the review/audit path, and stale approval actions return the current confirmed status. A database check constraint prevents enabling simulation in production or alongside live payment.
+
+Phase 4.1 verification on the isolated development branch: the simulation migration was applied without reset, migration status was up to date at application time, the seed preserved the existing catalog, and the development settings remain `paymentEnabled=false` with simulation enabled. Default unit/security tests cover admin recipient deduplication, simulation safety, inactive product drafts, and admin request protection. The optional live simulation integration test reached the database but timed out while exercising the private Object Storage request; the cleanup query confirmed no temporary database rows, but a bucket listing could not complete in that timed-out run, so the full live storage flow remains a blocker. Storage operations now have a bounded 15-second SDK timeout so this external failure cannot leave a request hanging indefinitely.
+
+Owner acceptance sequence: use two allowlisted private Telegram accounts to run `/start`, `/myid`, `/admin_test`, `/admin`, and the Admin Mini App; use a normal customer account to confirm `/admin` and `/admin` routes are denied. In the Admin Mini App, create a draft product, edit metadata, upload/replace its image, add stock with a reason, inspect history, and activate it. With development simulation enabled, create a test order, upload a harmless test image, approve it with a clearly marked test reference, repeat the stale approval, and confirm no stock or revenue changes. Do not transfer real money during this test.
+
+Remaining release blockers are owner-confirmed stock quantities, the provisional YSL variant, final permission for bottle assets, live payment approval and merchant verification, receipt retention/deletion policy, final-stock concurrency testing on a disposable Neon branch, scheduled notification delivery, and confirmation that the deployment runtime is Node 22+ for the current Files SDK. Historical credential exposure still requires the previously proposed Git history cleanup decision; no rewrite or force-push was performed.
 
 ## Phase 1 verification
 

@@ -14,6 +14,7 @@ async function main() {
       supportedTownships: ["ရန်ကုန် (စမ်းသပ်မှု)"],
       deliveryFeeMmk: 3000,
       reservationMinutes: 30,
+      paymentSimulationEnabled: true,
       isDevelopment: true,
     },
   });
