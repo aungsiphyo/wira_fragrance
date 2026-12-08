@@ -60,7 +60,7 @@ npm run build
 
 ## Environment
 
-See [.env.example](./.env.example) for the complete placeholder list. `DATABASE_URL` is the pooled Neon runtime URL; `DIRECT_URL` is the direct connection used by Prisma migrations when required. Phase 1 also requires the Telegram bot, webhook, admin, session and app URL values. `ADMIN_TELEGRAM_IDS` is the numeric authorization allowlist; `ADMIN_CHAT_ID` and optional comma-separated `ADMIN_CHAT_IDS` are notification destinations and must be private chats where the bot has been started. Merchant payment details are intentionally not included.
+See [.env.example](./.env.example) for the complete placeholder list. `DATABASE_URL` is the pooled Neon runtime URL; Neon CLI also supplies `DATABASE_URL_UNPOOLED` as the direct connection. Map that value to Prisma's `DIRECT_URL` when running migration or seed commands. Phase 1 also requires the Telegram bot, webhook, admin, session and app URL values. `ADMIN_TELEGRAM_IDS` is the numeric authorization allowlist; `ADMIN_CHAT_ID` and optional comma-separated `ADMIN_CHAT_IDS` are notification destinations and must be private chats where the bot has been started. Merchant payment details are intentionally not included.
 
 ### Verified Neon development setup
 
@@ -77,7 +77,7 @@ DIRECT_URL="$DATABASE_URL_UNPOOLED" npx prisma db seed
 
 The project config in [neon.ts](./neon.ts) provisions the private `uploads` Object Storage bucket. Neon injects `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_ENDPOINT_URL_S3`, and `AWS_REGION` into the ignored `.env.local` file. Never commit `.env.local` or `.neon`.
 
-The private bucket was tested with the Files SDK: a harmless text object uploaded, appeared in a bucket listing, was read back with the expected content, returned HTTP 403 without authentication, and was deleted. No test object remains.
+The private bucket was tested with the Files SDK again during Phase 4.2: DNS/TLS reached the configured endpoint, a unique text object uploaded, was readable and listed, returned HTTP 403 without authentication, and was deleted. The probe content matched exactly and no probe object remains. SDK operations use a 15-second timeout and no automatic retry for the probe.
 
 ## Phase 0 database
 
@@ -136,11 +136,21 @@ The admin product screen can create inactive drafts, edit the complete catalog m
 
 Development payment simulation is explicit and isolated: `paymentSimulationEnabled=true` is allowed only with `isDevelopment=true` and `paymentEnabled=false`. Simulation orders use `WF-TEST-*` codes, show `စမ်းသပ်မှုသာဖြစ်သည် — ငွေအစစ်မလွှဲပါနှင့်`, do not display a real QR, do not reserve/decrement stock, and are excluded from revenue. Test receipts and approvals still exercise the review/audit path, and stale approval actions return the current confirmed status. A database check constraint prevents enabling simulation in production or alongside live payment.
 
-Phase 4.1 verification on the isolated development branch: the simulation migration was applied without reset, migration status was up to date at application time, the seed preserved the existing catalog, and the development settings remain `paymentEnabled=false` with simulation enabled. Default unit/security tests cover admin recipient deduplication, simulation safety, inactive product drafts, and admin request protection. The optional live simulation integration test reached the database but timed out while exercising the private Object Storage request; the cleanup query confirmed no temporary database rows, but a bucket listing could not complete in that timed-out run, so the full live storage flow remains a blocker. Storage operations now have a bounded 15-second SDK timeout so this external failure cannot leave a request hanging indefinitely.
+Phase 4.1 verification on the isolated development branch: the simulation migration was applied without reset, migration status is up to date, the seed preserved the existing catalog, and the development settings remain `paymentEnabled=false` with simulation enabled. Default unit/security tests cover admin recipient deduplication, simulation safety, inactive product drafts, and admin request protection. Phase 4.2 repeated the private storage probe successfully and completed the development payment simulation E2E; cleanup checks found no rows or objects created by those tests. Storage operations retain a bounded 15-second SDK timeout.
 
 Owner acceptance sequence: use two allowlisted private Telegram accounts to run `/start`, `/myid`, `/admin_test`, `/admin`, and the Admin Mini App; use a normal customer account to confirm `/admin` and `/admin` routes are denied. In the Admin Mini App, create a draft product, edit metadata, upload/replace its image, add stock with a reason, inspect history, and activate it. With development simulation enabled, create a test order, upload a harmless test image, approve it with a clearly marked test reference, repeat the stale approval, and confirm no stock or revenue changes. Do not transfer real money during this test.
 
-Remaining release blockers are owner-confirmed stock quantities, the provisional YSL variant, final permission for bottle assets, live payment approval and merchant verification, receipt retention/deletion policy, final-stock concurrency testing on a disposable Neon branch, scheduled notification delivery, and confirmation that the deployment runtime is Node 22+ for the current Files SDK. Historical credential exposure still requires the previously proposed Git history cleanup decision; no rewrite or force-push was performed.
+Remaining release blockers are owner-confirmed stock quantities, the provisional YSL variant, final permission for bottle assets, live payment approval and merchant verification, receipt retention/deletion policy, final-stock concurrency testing on a disposable branch, scheduled notification delivery, Render dashboard/runtime confirmation, and the remaining transitive Prisma/config security advisories. Historical credential exposure still requires the previously proposed Git history cleanup decision; no rewrite or force-push was performed.
+
+### Phase 4.2 integration verification
+
+The full Phase 4.2 report is in [docs/PHASE_4_2_REPORT.md](./docs/PHASE_4_2_REPORT.md). The public Render URL returned 200 for health, catalog and product detail routes; local health and the same catalog routes also returned 200. Telegram `getMe`, webhook info and command inspection passed. The webhook is configured for the Render app and has no pending updates or reported Telegram error; the menu button points to the same Render origin (Telegram stores a trailing slash).
+
+The isolated Neon project and `production` branch were verified with the Neon CLI. Prisma validation and migration status passed with `DIRECT_URL="$DATABASE_URL_UNPOOLED"`; seed preserved the existing catalog. The database currently has five active approved products, 15 application tables, 47 indexes and 164 constraints. The approved product names/prices and current development settings are recorded in the report without exposing private payment values.
+
+The optional live order test passed through the pooled runtime connection after the test was made aware that development simulation orders intentionally do not reserve stock. The payment simulation passed through receipt upload, review, approval and duplicate approval without changing stock or revenue. A disposable product/image lifecycle test passed and cleaned its product, audit rows and private objects. No real payment or production resource was used.
+
+The remaining Phase 4.2 blockers are Render dashboard deployment metadata access, isolated-branch final-stock concurrency testing, scheduled notification worker verification, owner confirmation of catalog assets/stock, and security review of the transitive Prisma/config advisories. See [docs/DEPLOYMENT_RUNBOOK.md](./docs/DEPLOYMENT_RUNBOOK.md), [docs/OWNER_ACCEPTANCE_TEST.md](./docs/OWNER_ACCEPTANCE_TEST.md) and [docs/BACKUP_RECOVERY.md](./docs/BACKUP_RECOVERY.md) before production enablement.
 
 ## Phase 1 verification
 

@@ -141,8 +141,30 @@ One-day prototype is a goal, not a production-readiness guarantee. Complete one 
 ### Phase 4.1 verification
 - Migration `20261208100000_phase41_payment_simulation` was applied to the isolated `wira-fragrance-dev` development branch without reset; Prisma migration status is up to date. Development seed preserved the existing managed catalog and no temporary test rows remain.
 - Development settings were verified as non-live: `paymentEnabled=false`, simulation enabled, and `isDevelopment=true`. Simulation orders are marked separately, are not reserved, do not decrement stock, and are excluded from revenue.
-- Private Object Storage remains the `uploads` bucket. The optional live simulation integration test timed out during the external storage operation; it was not reported as a pass. The cleanup query confirmed no temporary database rows, but the timed-out run could not complete a bucket listing, so the full live storage flow remains a blocker. Storage SDK calls now use a bounded timeout.
+- Private Object Storage remains the `uploads` bucket. The optional live simulation integration test timed out during the Phase 4.1 checkpoint and was not reported as a pass at that time; the full live storage flow was subsequently verified successfully in Phase 4.2 with bounded SDK timeouts.
 - Remaining blockers: owner stock confirmation, YSL variant confirmation, bottle-image usage permission, live payment/merchant verification, receipt retention policy, final-stock concurrency on a disposable branch, scheduled retries, Node 22+ deployment runtime confirmation, and Git history credential cleanup decision. No production resource was changed and no history rewrite/force-push was performed.
+
+## Phase 4.2 — Integration testing, performance and Render staging verification
+- [x] Verify local/public health, catalog routes, Git checkpoint, disk space, Node/npm/Next versions and deployment configuration candidates without deploying.
+- [x] Verify the isolated Neon project/branch, pooled runtime and direct migration mapping; run schema validation, migration status and the development seed without resetting data.
+- [x] Verify Telegram `getMe`, webhook configuration, pending updates, command list, secure webhook rejection and invalid-initData rejection; no credential rotation or Telegram mutation was performed.
+- [x] Verify private Object Storage DNS/TLS reachability, upload, head, download, content match, prefix listing, anonymous 403 and deletion using a unique disposable object.
+- [x] Run development-safe order/payment simulation and a disposable product/image lifecycle test; confirm no test rows, reservations or objects remain from these runs.
+- [x] Capture low-volume public/local performance samples and review session, Telegram signature, webhook secret, origin/CSRF, private storage and safe logging paths.
+- [x] Apply the compatible Prisma 6.19.3 patch update; retain a documented exception for the remaining transitive high Prisma/config advisories rather than forcing a downgrade or major change.
+- [ ] Verify Render dashboard deployed commit/runtime/environment values with owner access; run final-stock concurrency on a separate disposable Neon branch; add scheduled notification delivery before production readiness.
+
+### Phase 4.2 verification
+
+- Public Render GET checks returned 200 for `/api/health`, `/api/products` and the Versace product detail route. Local GET checks returned 200 for the same routes. The local dev server was already running; no server restart or deployment was performed.
+- Neon CLI confirmed project `wira-fragrance-dev` (`fancy-sun-05126977`), default branch `production`, region `aws-ap-southeast-1`. Pooled Prisma connectivity returned five active approved products and the expected development simulation settings. Direct Prisma validation and migration status passed when explicitly mapped with `DIRECT_URL="$DATABASE_URL_UNPOOLED"`; seed reported zero new products and preserved owner-managed records.
+- The database query found 15 application tables, 47 indexes, 164 constraints and exactly five active non-sample products. Product prices were verified as 30,000 / 36,000 / 45,000 / 63,000 / 60,000 MMK; current database values were preserved.
+- Files SDK probe passed DNS/TLS reachability, upload, head, download with exact content match, prefix list, anonymous HTTP 403 and delete. The unique probe key was removed. The disposable product test covered inactive create, metadata edit, image replacement, activation/deactivation, invalid format/oversize validation and cleanup.
+- Development order integration passed with idempotent retry and cancellation. Development payment simulation passed receipt upload, admin approval and duplicate approval while leaving stock/revenue unchanged; test-specific users, orders, receipts and reservations were absent after cleanup. The order integration assertion now accounts for the intentional no-reservation simulation mode.
+- Telegram `getMe`, webhook info and commands returned successfully. Webhook URL matched the Render app, pending updates were zero, no last error was reported, and the menu button origin matched the Render app after normalizing Telegram's trailing slash.
+- Public performance samples (five each) ranged approximately 0.88–1.31s health, 0.88–2.43s catalog, and 0.89–3.70s product detail. Local samples ranged approximately 0.003–0.036s health, 2.83–8.01s catalog and 0.55–1.64s product detail. Authenticated cart/admin/checkout latency was not measured without reusing a real user session.
+- `npm audit --omit=dev --audit-level=moderate` still reports four high transitive issues through `@prisma/config` (`deepmerge-ts` stack exhaustion and `effect` template-literal ReDoS). The Prisma patch reduced the earlier effect advisory set but does not eliminate these; `npm audit fix --force` proposes an unsafe Prisma downgrade and was not used.
+- Remaining blockers: Render dashboard deployment metadata/runtime confirmation, separate-branch final-stock concurrency, scheduled notification delivery, owner asset/stock approval, receipt retention policy, production payment decision and the transitive Prisma/config advisory review. No production resource was changed.
 
 ## Phase 5 — QA and deployment
 - [ ] Lint, typecheck, tests, build and integration suite with separate test DB; verify all SRS acceptance criteria.

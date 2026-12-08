@@ -9,6 +9,8 @@ describe.skipIf(!run)("development database order flow", () => {
   it("creates idempotently, reserves, cancels and releases stock", async () => {
     const telegramUserId = BigInt(`9${Date.now()}`);
     const product = await db.product.findFirstOrThrow({ where: { active: true } });
+    const settings = await db.shopSettings.findUniqueOrThrow({ where: { id: "default" }, select: { isDevelopment: true, paymentSimulationEnabled: true, paymentEnabled: true } });
+    const isTestOrder = settings.isDevelopment && settings.paymentSimulationEnabled && !settings.paymentEnabled;
     const user = await db.user.create({ data: { telegramUserId, firstName: "Phase 3 Test" } });
     const cart = await db.cart.create({ data: { userId: user.id } });
     await db.cartItem.create({ data: { cartId: cart.id, productId: product.id, quantity: 1, priceAtAddMmk: product.priceMmk } });
@@ -23,7 +25,7 @@ describe.skipIf(!run)("development database order flow", () => {
       const released = await db.product.findUniqueOrThrow({ where: { id: product.id }, select: { reserved: true } });
       expect(retry.id).toBe(created.id);
       expect(cancelled.status).toBe("CANCELLED");
-      expect(reserved.reserved).toBe(product.reserved + 1);
+      expect(reserved.reserved).toBe(product.reserved + (isTestOrder ? 0 : 1));
       expect(released.reserved).toBe(product.reserved);
     } finally {
       if (orderId) await db.order.delete({ where: { id: orderId } }).catch(() => undefined);
