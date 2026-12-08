@@ -5,7 +5,7 @@ import { Prisma, type ReceiptSource } from "@prisma/client";
 import { z } from "zod";
 import { assertAdminTelegramId } from "@/lib/server/admin";
 import { db } from "@/lib/server/db";
-import { getAdminNotificationChatIds, getAdminTelegramIds } from "@/lib/server/env";
+import { getAdminNotificationChatIds, getAdminTelegramIds, getDeploymentEnvironment } from "@/lib/server/env";
 import { deletePrivateObject, downloadPrivateObject, uploadPrivateObject } from "@/lib/server/storage";
 
 export const MAX_RECEIPT_BYTES = 5_000_000;
@@ -146,6 +146,9 @@ export async function submitReceipt(input: {
   const validated = validateReceiptImage(input.bytes, input.declaredMimeType);
   const { user, order: initialOrder } = await findOwnedOrder(input.telegramUserId, input.orderId);
   const settings = await db.shopSettings.findUnique({ where: { id: "default" }, select: { paymentEnabled: true } });
+  if (getDeploymentEnvironment() === "production" && (initialOrder.isTestOrder || initialOrder.payment?.isTestPayment)) {
+    throw new PaymentError("Test payment is unavailable in production", "INVALID_STATE", 409);
+  }
   const receiptAllowed = initialOrder.isTestOrder || Boolean(initialOrder.merchantQrReference) || Boolean(settings?.paymentEnabled);
   if (!receiptAllowed) throw new PaymentError("Payment စနစ်ကို မဖွင့်ရသေးပါ", "INVALID_STATE", 409);
   const storageKey = makeReceiptKey(input.orderId, validated.mimeType);
@@ -220,6 +223,7 @@ export async function approvePayment(input: { orderId: string; adminTelegramId: 
     if (!["PAYMENT_REVIEW", "PAYMENT_EXCEPTION"].includes(order.status)) throw new PaymentError("ဤအော်ဒါကို အတည်ပြု၍ မရပါ", "INVALID_STATE", 409);
     const exception = order.status === "PAYMENT_EXCEPTION";
     if (order.isTestOrder || order.payment.isTestPayment) {
+      if (getDeploymentEnvironment() === "production") throw new PaymentError("Test payment is unavailable in production", "INVALID_STATE", 409);
       await tx.payment.update({ where: { orderId: order.id }, data: { status: "VERIFIED", verifiedTransactionRef: reference, verifiedAmountMmk: input.verifiedAmountMmk, verifiedByTelegramId: input.adminTelegramId, reviewedAt: new Date(), rejectionReason: null } });
       await tx.order.update({ where: { id: order.id }, data: { status: "CONFIRMED" } });
       await tx.auditEvent.create({ data: { actor: admin, action: "PAYMENT_APPROVED_TEST", entityId: order.id, metadata: { transactionReference: reference, amountMmk: input.verifiedAmountMmk, isTestOrder: true } } });

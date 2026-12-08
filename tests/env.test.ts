@@ -22,6 +22,12 @@ describe("server environment", () => {
     expect(parseServerEnv({ ...required, ADMIN_CHAT_ID: "not-a-chat" }).success).toBe(false);
   });
 
+  it("accepts explicit staging configuration and validates the scheduler secret length", () => {
+    expect(parseServerEnv({ ...required, DEPLOYMENT_ENV: "staging", SCHEDULER_SECRET: "01234567890123456789012345678901" }).success).toBe(true);
+    expect(parseServerEnv({ ...required, SCHEDULER_SECRET: "short" }).success).toBe(false);
+    expect(parseServerEnv({ ...required, DEPLOYMENT_ENV: "production" }).success).toBe(true);
+  });
+
   it("fails closed when the admin allowlist is empty", () => {
     process.env.ADMIN_TELEGRAM_IDS = "";
     process.env.ADMIN_CHAT_ID = "";

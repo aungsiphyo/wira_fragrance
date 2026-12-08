@@ -4,6 +4,7 @@ import { PrismaClient } from "@prisma/client";
 import { Files } from "files-sdk";
 import { neon } from "files-sdk/neon";
 
+if (process.env.NODE_ENV === "production" || process.env.DEPLOYMENT_ENV === "production") throw new Error("Refusing to configure development payment in production");
 if (process.env.WIRA_DEV_CONFIG_CONFIRM !== "1") throw new Error("This script requires WIRA_DEV_CONFIG_CONFIRM=1");
 
 const [qrPath, merchantName, merchantPhone] = process.argv.slice(2);

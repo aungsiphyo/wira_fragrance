@@ -3,6 +3,7 @@ import "server-only";
 import { Prisma, type OrderStatus } from "@prisma/client";
 import { z } from "zod";
 import { db } from "@/lib/server/db";
+import { getDeploymentEnvironment } from "@/lib/server/env";
 
 const yangonOffsetMs = (6 * 60 + 30) * 60_000;
 
@@ -65,15 +66,19 @@ export async function getAdminSettings() {
 export async function updateAdminSettings(input: unknown, adminTelegramId: bigint) {
   const parsed = settingsInputSchema.parse(input);
   const current = await db.shopSettings.findUnique({ where: { id: "default" }, select: { isDevelopment: true } });
-  assertPaymentModeSafe(parsed.paymentEnabled, parsed.paymentSimulationEnabled, current?.isDevelopment ?? true);
+  const deploymentEnvironment = getDeploymentEnvironment();
+  const isProduction = deploymentEnvironment === "production";
+  assertPaymentModeSafe(parsed.paymentEnabled, parsed.paymentSimulationEnabled, current?.isDevelopment ?? !isProduction, deploymentEnvironment);
   assertPaymentSettingsComplete(parsed);
-  return db.shopSettings.upsert({ where: { id: "default" }, update: parsed, create: { id: "default", ...parsed, isDevelopment: true } }).then(async (settings) => {
+  return db.shopSettings.upsert({ where: { id: "default" }, update: parsed, create: { id: "default", ...parsed, isDevelopment: !isProduction } }).then(async (settings) => {
     await db.auditEvent.create({ data: { actor: adminTelegramId.toString(), action: "SHOP_SETTINGS_UPDATED", entityId: settings.id, metadata: { paymentEnabled: settings.paymentEnabled, deliveryEnabled: settings.deliveryEnabled, pickupEnabled: settings.pickupEnabled } } });
     return settings;
   });
 }
 
-export function assertPaymentModeSafe(paymentEnabled: boolean, paymentSimulationEnabled: boolean, isDevelopment: boolean) {
+export function assertPaymentModeSafe(paymentEnabled: boolean, paymentSimulationEnabled: boolean, isDevelopment: boolean, deploymentEnvironment: "development" | "staging" | "production" = "development") {
+  if (deploymentEnvironment === "production" && paymentSimulationEnabled) throw new Error("Payment simulation is unavailable in production");
+  if (deploymentEnvironment === "production" && isDevelopment) throw new Error("Production settings cannot be marked as development");
   if (paymentSimulationEnabled && !isDevelopment) throw new Error("Payment simulation is available only in development");
   if (paymentSimulationEnabled && paymentEnabled) throw new Error("Payment simulation and live payment cannot be enabled together");
 }

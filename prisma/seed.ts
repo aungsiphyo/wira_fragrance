@@ -4,6 +4,9 @@ import { actualProducts } from "../src/features/catalog/data/actual-products";
 const prisma = new PrismaClient();
 
 async function main() {
+  if (process.env.NODE_ENV === "production" || process.env.DEPLOYMENT_ENV === "production") {
+    throw new Error("Refusing to run the development seed in production");
+  }
   await prisma.shopSettings.upsert({
     where: { id: "default" },
     update: {},

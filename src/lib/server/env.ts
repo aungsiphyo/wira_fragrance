@@ -14,8 +14,12 @@ const adminChatIdsSchema = z.string().default("").refine(
   "ADMIN_CHAT_IDS must be a comma-separated list of Telegram chat IDs",
 );
 
+export const deploymentEnvironmentSchema = z.enum(["development", "staging", "production"]);
+export type DeploymentEnvironment = z.infer<typeof deploymentEnvironmentSchema>;
+
 const envSchema = z.object({
   DATABASE_URL: z.string().min(1),
+  DATABASE_URL_UNPOOLED: z.string().min(1).optional(),
   DIRECT_URL: z.string().min(1).optional(),
   TELEGRAM_BOT_TOKEN: z.string().min(1),
   TELEGRAM_BOT_USERNAME: z.string().min(1),
@@ -26,6 +30,8 @@ const envSchema = z.object({
   SESSION_SECRET: z.string().min(32),
   APP_URL: z.string().url(),
   TELEGRAM_AUTH_MAX_AGE_SECONDS: z.coerce.number().int().positive().default(86400),
+  DEPLOYMENT_ENV: deploymentEnvironmentSchema.default("development"),
+  SCHEDULER_SECRET: z.string().min(32).optional(),
 });
 
 let cachedEnv: z.infer<typeof envSchema> | undefined;
@@ -46,10 +52,27 @@ export function parseServerEnv(input: Record<string, string | undefined>) {
 
 export function assertProductionReadyEnv() {
   const env = getEnv();
-  if (env.ADMIN_TELEGRAM_IDS.length === 0 || env.ADMIN_CHAT_ID.length === 0) {
+  const appUrl = new URL(env.APP_URL);
+  if (env.DEPLOYMENT_ENV !== "production") {
+    throw new Error("DEPLOYMENT_ENV must be production for a production release");
+  }
+  if (appUrl.protocol !== "https:") {
+    throw new Error("APP_URL must use HTTPS in production");
+  }
+  if (env.ADMIN_TELEGRAM_IDS.length === 0 || (env.ADMIN_CHAT_ID.length === 0 && env.ADMIN_CHAT_IDS.length === 0)) {
     throw new Error("Production admin configuration is required");
   }
+  if (!env.DIRECT_URL && !env.DATABASE_URL_UNPOOLED) {
+    throw new Error("A direct database URL is required for production migrations");
+  }
+  if (!env.SCHEDULER_SECRET) {
+    throw new Error("SCHEDULER_SECRET is required for production scheduled processing");
+  }
   return env;
+}
+
+export function getDeploymentEnvironment() {
+  return getEnv().DEPLOYMENT_ENV;
 }
 
 export function getAdminTelegramIds() {

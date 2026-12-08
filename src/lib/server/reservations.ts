@@ -8,6 +8,7 @@ const TRANSACTION_TIMEOUT_MS = 30_000;
 const RETRY_DELAYS_MS = [150, 400] as const;
 
 export const RESERVATION_ACTIVE_ORDER_STATUSES = ["PENDING_PAYMENT", "PAYMENT_REJECTED"] as const;
+export const DEFAULT_RESERVATION_RECONCILIATION_LIMIT = 25;
 
 function isRetryable(error: unknown) {
   return error instanceof Prisma.PrismaClientKnownRequestError && ["P1001", "P2024", "P2034"].includes(error.code);
@@ -33,6 +34,27 @@ async function releaseReservationsForOrder(tx: Prisma.TransactionClient, orderId
     const released = await tx.product.updateMany({ where: { id: reservation.productId, reserved: { gte: reservation.quantity } }, data: { reserved: { decrement: reservation.quantity } } });
     if (released.count !== 1) throw new Error("Reservation release would make stock negative");
   }
+}
+
+export async function reconcileExpiredReservations(limit = DEFAULT_RESERVATION_RECONCILIATION_LIMIT, now = new Date()) {
+  const batchSize = Math.min(Math.max(Math.trunc(limit), 1), 100);
+  return withTransactionRetry(() => db.$transaction(async (tx) => {
+    const orders = await tx.order.findMany({
+      where: {
+        status: { in: [...RESERVATION_ACTIVE_ORDER_STATUSES] },
+        expiresAt: { lt: now },
+        reservations: { some: { state: "ACTIVE", expiresAt: { lt: now } } },
+      },
+      select: { id: true },
+      orderBy: { expiresAt: "asc" },
+      take: batchSize,
+    });
+    for (const order of orders) {
+      await releaseReservationsForOrder(tx, order.id);
+      await tx.order.updateMany({ where: { id: order.id, status: { in: [...RESERVATION_ACTIVE_ORDER_STATUSES] } }, data: { status: "EXPIRED" } });
+    }
+    return orders.length;
+  }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable, maxWait: TRANSACTION_MAX_WAIT_MS, timeout: TRANSACTION_TIMEOUT_MS }));
 }
 
 export async function reconcileExpiredReservationsForUser(userId: string, now = new Date()) {

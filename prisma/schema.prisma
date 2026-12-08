@@ -56,6 +56,7 @@ enum InventoryReason {
 
 enum NotificationState {
   PENDING
+  PROCESSING
   SENT
   FAILED
 }
@@ -326,13 +327,16 @@ model Notification {
   state        NotificationState @default(PENDING)
   attempts     Int               @default(0)
   lastError    String?
+  nextAttemptAt DateTime          @default(now())
+  claimedAt    DateTime?
   sentAt       DateTime?
   createdAt    DateTime          @default(now())
   updatedAt    DateTime          @updatedAt
   order        Order?            @relation(fields: [orderId], references: [id], onDelete: Cascade)
 
   @@unique([eventKey, recipientKey])
-  @@index([state, updatedAt])
+  @@index([state, nextAttemptAt, createdAt])
+  @@index([state, claimedAt])
 }
 
 model WebhookUpdate {

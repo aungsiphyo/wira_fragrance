@@ -1,6 +1,6 @@
 # Backup and Recovery Runbook
 
-This is a preparation document. No production backup or restore was executed during Phase 4.2.
+This is a preparation document. No production backup or restore was executed during Phase 5.1.
 
 ## Database
 
@@ -38,3 +38,9 @@ The `uploads` bucket is private and branches with the Neon project. Receipt and 
 - Compare migration status, row counts, active catalog, inventory totals, payment states and object availability before cutover.
 - Preserve audit history and order price snapshots.
 - After recovery, verify Telegram webhook health and the `/api/health` endpoint without exposing secrets.
+
+## Plan and retention limitations
+
+The linked development project is isolated from any future production project. Before production enablement, create a separate production Neon project and private `uploads` bucket rather than copying development customer, payment or receipt data. The current Neon Free reference lists 100 projects, 1 GB database storage per project, 100 CU-hours per project/month, 10 branches, 5 GB egress and 5 GB Object Storage per project; recheck the selected plan’s actual restore/monitoring retention at release time. See [Neon’s current Free-plan reference](https://neon.com/blog/neon-free-plan-1-gb-per-project).
+
+The Render web service is suitable for staging smoke tests, but a free instance can cold-start and its log retention is limited. Keep the database and private object storage authoritative; do not treat Render’s local filesystem or logs as a backup. A production backup approval must cover both PostgreSQL and private objects, with an isolated restore drill before live payment is enabled.

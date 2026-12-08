@@ -3,6 +3,7 @@ import "server-only";
 import { createHash, randomBytes } from "node:crypto";
 import { Prisma } from "@prisma/client";
 import { db } from "@/lib/server/db";
+import { getDeploymentEnvironment } from "@/lib/server/env";
 import { getCartResponse } from "@/lib/server/cart";
 import { cancelOrderAndReleaseReservations, reconcileExpiredReservationsForProducts, reconcileExpiredReservationsForUser } from "@/lib/server/reservations";
 import type { CheckoutStateView, CheckoutDraftView, FulfillmentSettingsView, OrderView } from "@/features/checkout/types";
@@ -245,7 +246,11 @@ export async function createOrder(telegramUserId: bigint, input: OrderRequestInp
     }
     const settings = await tx.shopSettings.findUnique({ where: { id: "default" } });
     if (!settings) throw new OrderError("Checkout settings are not configured", "TEMPORARY_UNAVAILABLE", 503);
-    const isTestOrder = settings.isDevelopment && settings.paymentSimulationEnabled && !settings.paymentEnabled;
+    const deploymentEnvironment = getDeploymentEnvironment();
+    if (deploymentEnvironment === "production" && (settings.isDevelopment || settings.paymentSimulationEnabled || !settings.paymentEnabled)) {
+      throw new OrderError("Production checkout is not enabled", "TEMPORARY_UNAVAILABLE", 503);
+    }
+    const isTestOrder = deploymentEnvironment !== "production" && settings.isDevelopment && settings.paymentSimulationEnabled && !settings.paymentEnabled;
     const fulfillment = validateFulfillment(input, settingsView(settings));
     const activeOrder = await tx.order.findFirst({ where: { userId: user.id, status: { in: [...ACTIVE_ORDER_STATUSES] } }, select: { publicOrderCode: true } });
     if (activeOrder) throw new OrderError("You already have an active order", "ACTIVE_ORDER", 409);

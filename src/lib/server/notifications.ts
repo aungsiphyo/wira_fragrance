@@ -6,7 +6,10 @@ import { getEnv } from "@/lib/server/env";
 import { downloadPrivateObject } from "@/lib/server/storage";
 
 const money = new Intl.NumberFormat("en-US");
-const MAX_ATTEMPTS = 3;
+export const MAX_NOTIFICATION_ATTEMPTS = 3;
+export const DEFAULT_NOTIFICATION_BATCH_SIZE = 12;
+const CLAIM_LEASE_MS = 5 * 60_000;
+const RETRY_DELAYS_MS = [30_000, 5 * 60_000, 30 * 60_000] as const;
 
 function amount(value: number) {
   return `${money.format(value)} ကျပ်`;
@@ -76,27 +79,60 @@ async function sendJob(job: {
   }
 }
 
-export async function processPendingNotifications(limit = 12) {
-  const jobs = await db.notification.findMany({
-    where: { state: { in: ["PENDING", "FAILED"] }, attempts: { lt: MAX_ATTEMPTS } },
-    orderBy: { createdAt: "asc" },
-    take: limit,
+export type NotificationProcessResult = {
+  reclaimed: number;
+  claimed: number;
+  sent: number;
+  failed: number;
+};
+
+export function nextNotificationAttempt(attempt: number, now = new Date()) {
+  const delay = RETRY_DELAYS_MS[Math.min(Math.max(attempt - 1, 0), RETRY_DELAYS_MS.length - 1)];
+  return new Date(now.getTime() + delay);
+}
+
+export async function processPendingNotifications(limit = DEFAULT_NOTIFICATION_BATCH_SIZE): Promise<NotificationProcessResult> {
+  const batchSize = Math.min(Math.max(Math.trunc(limit), 1), 50);
+  const now = new Date();
+  const reclaimed = await db.notification.updateMany({
+    where: { state: "PROCESSING", claimedAt: { lt: new Date(now.getTime() - CLAIM_LEASE_MS) } },
+    data: { state: "PENDING", claimedAt: null, nextAttemptAt: now, lastError: "Previous notification worker lease expired" },
   });
+  const jobs = await db.notification.findMany({
+    // Only due jobs are eligible. Manual retries reset nextAttemptAt to now.
+    where: { state: { in: ["PENDING", "FAILED"] }, attempts: { lt: MAX_NOTIFICATION_ATTEMPTS }, nextAttemptAt: { lte: now } },
+    orderBy: { createdAt: "asc" },
+    take: batchSize,
+  });
+  const result: NotificationProcessResult = { reclaimed: reclaimed.count, claimed: 0, sent: 0, failed: 0 };
   for (const job of jobs) {
     const claimed = await db.notification.updateMany({
-      where: { id: job.id, state: job.state, attempts: job.attempts },
-      data: { attempts: { increment: 1 }, state: "PENDING", lastError: null },
+      where: { id: job.id, state: job.state, attempts: job.attempts, nextAttemptAt: job.nextAttemptAt },
+      data: { attempts: { increment: 1 }, state: "PROCESSING", claimedAt: now, lastError: null },
     });
     if (claimed.count !== 1) continue;
+    result.claimed += 1;
+    const attempt = job.attempts + 1;
     try {
       await sendJob(job);
-      await db.notification.update({ where: { id: job.id }, data: { state: "SENT", sentAt: new Date(), lastError: null } });
+      const completed = await db.notification.updateMany({ where: { id: job.id, state: "PROCESSING", claimedAt: now }, data: { state: "SENT", sentAt: new Date(), claimedAt: null, lastError: null } });
+      if (completed.count === 1) result.sent += 1;
     } catch {
-      await db.notification.update({ where: { id: job.id }, data: { state: job.attempts + 1 >= MAX_ATTEMPTS ? "FAILED" : "PENDING", lastError: "Telegram notification delivery failed" } }).catch(() => undefined);
+      const failed = await db.notification.updateMany({
+        where: { id: job.id, state: "PROCESSING", claimedAt: now },
+        data: {
+          state: attempt >= MAX_NOTIFICATION_ATTEMPTS ? "FAILED" : "PENDING",
+          claimedAt: null,
+          nextAttemptAt: nextNotificationAttempt(attempt),
+          lastError: "Telegram notification delivery failed",
+        },
+      }).catch(() => ({ count: 0 }));
+      if (failed.count === 1) result.failed += 1;
     }
   }
+  return result;
 }
 
 export async function retryNotification(id: string) {
-  return db.notification.update({ where: { id }, data: { state: "PENDING", attempts: 0, lastError: null } });
+  return db.notification.update({ where: { id }, data: { state: "PENDING", attempts: 0, claimedAt: null, nextAttemptAt: new Date(), lastError: null } });
 }

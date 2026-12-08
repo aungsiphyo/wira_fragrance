@@ -166,6 +166,49 @@ One-day prototype is a goal, not a production-readiness guarantee. Complete one 
 - `npm audit --omit=dev --audit-level=moderate` still reports four high transitive issues through `@prisma/config` (`deepmerge-ts` stack exhaustion and `effect` template-literal ReDoS). The Prisma patch reduced the earlier effect advisory set but does not eliminate these; `npm audit fix --force` proposes an unsafe Prisma downgrade and was not used.
 - Remaining blockers: Render dashboard deployment metadata/runtime confirmation, separate-branch final-stock concurrency, scheduled notification delivery, owner asset/stock approval, receipt retention policy, production payment decision and the transitive Prisma/config advisory review. No production resource was changed.
 
+## Phase 5.1 — Production readiness, security and infrastructure preparation
+
+- [x] Create the requested Phase 4.2 checkpoint commit after reviewing staged files for secrets; keep Phase 5.1 changes uncommitted and unpushed for review.
+- [x] Add explicit `DEPLOYMENT_ENV` production safeguards, fail-closed production validation, development-only seed/catalog/payment guards, and a repeatable Node `24.22.1` runtime pin.
+- [x] Add a bounded authenticated worker endpoint for notification outbox delivery and expired unpaid/rejected reservation reconciliation; do not activate a scheduler.
+- [x] Add notification lease/claim/backoff indexes and regression tests for concurrent claims, scheduler authentication, backoff and production simulation rejection.
+- [x] Apply the Phase 5.1 Prisma migration to the isolated `wira-fragrance-dev` development branch without reset; run seed and verify tables, indexes, constraints and five active non-sample products.
+- [x] Review local environment isolation, ignored secret files, historical tracked files, Render deployment configuration candidates, backup/recovery controls and release/rollback documentation.
+- [ ] Obtain Render dashboard access to verify deployed commit, runtime, environment values, logs and service configuration.
+- [ ] Pass the disposable Neon concurrency suite; the attempted run timed out after 180 seconds and was not counted as a pass. The temporary branch and test data were cleaned up.
+- [ ] Run an owner-approved staging worker schedule, isolated restore drill, owner acceptance, dependency advisory decision and production environment check.
+
+### Phase 5.1 verification
+
+- Checkpoint commit: preceding Phase 4.2 checkpoint `b69a7db` (`test: complete Phase 4.2 integration and staging verification`); current Git tracking was `0 ahead / 0 behind` at the Phase 5.1.1 review. The Render deployed revision remains unverified.
+- Neon target: dedicated development project `wira-fragrance-dev` (`fancy-sun-05126977`), branch `production`, `aws-ap-southeast-1`. No production project or resource was modified.
+- Database: migration `20261208120000_phase51_notification_worker` applied successfully; `prisma migrate status` reports up to date; seed created zero new products; verification found 16 application tables, 48 indexes, 165 constraints, the new notification columns/indexes and five active non-sample products.
+- Migration repair: a pre-existing rolled-back Prisma metadata row (`20261207210000_phase4_payment_admin`) had zero applied steps, no finished timestamp and no local migration file. It was removed from `_prisma_migrations` only after those conditions were verified; no application table or data was reset or deleted.
+- Direct connectivity: the direct Neon endpoint returned intermittent `P1001`/schema-engine failures. A later direct `migrate status` passed, but a no-op direct `migrate deploy` hit `P1002` while acquiring Prisma's advisory lock. The migration was applied successfully through the pooled endpoint after the branch and target were rechecked; direct migration reliability remains a release blocker to resolve before production.
+- Scheduler: route authentication, bounded claims, retry backoff and reservation reconciliation are implemented and unit-tested. No Render Cron Job or production scheduler was created.
+- Concurrency: the isolated branch test was attempted after applying the migration but timed out at 180 seconds on Neon. The branch was deleted and cleanup checks removed temporary rows/objects; no passing stress result is claimed.
+- Render: public smoke checks from Phase 4.2 remain the available evidence; Render dashboard commit/runtime/environment/log verification was not possible from this workspace.
+- Security: `.env`, `.env.local` and `.neon` are ignored and absent from Git history; `.env.example` remains placeholder-only. No history rewrite or force-push was performed. Transitive Prisma/config advisories remain under review.
+- Remaining blockers: direct Neon migration endpoint stability, Render dashboard access, passing isolated concurrency, staging worker/restore verification, dependency advisory decision, owner approval of catalog/assets/stock/receipt retention, and production payment/bot/storage separation. See [docs/PHASE_5_1_1_REPORT.md](./PHASE_5_1_1_REPORT.md) for the bounded direct connectivity, cost and release-gate evidence.
+
+## Phase 5.1.1 — Staging deployment preparation and final release gates
+
+- [x] Review Phase 5.1 changes for secrets, private assets, migration/worker inclusion and scope; prepare the requested local checkpoint commit.
+- [x] Prepare exact existing Render staging settings, migration procedure, worker Cron configuration and rollback guidance without creating a service or scheduler.
+- [x] Run bounded direct/pooled Neon DNS/TLS and direct migration-status diagnostics without resetting or modifying the shared database.
+- [x] Reconcile dependency audit and historical credential findings without printing values or rewriting history.
+- [x] Document production isolation, current provider cost references, owner approval checklist and final acceptance sequence.
+- [ ] Verify Render dashboard deployment revision/runtime/auto-deploy settings with owner access.
+- [ ] Pass isolated PostgreSQL concurrency tests; the disposable Neon run timed out and local Docker PostgreSQL was unavailable.
+- [ ] Complete a safe backup/restore rehearsal and staging worker execution.
+- [ ] Resolve or approve the high transitive Prisma/config advisories and historical credential cleanup plan.
+- [ ] Complete owner/customer acceptance and production resource separation.
+
+### Phase 5.1.1 verification
+
+- Full evidence and release decision: [docs/PHASE_5_1_1_REPORT.md](./PHASE_5_1_1_REPORT.md).
+- Result: partially passed; production release is blocked. No production resource, real payment, paid scheduler or Phase 5.2 work was started.
+
 ## Phase 5 — QA and deployment
 - [ ] Lint, typecheck, tests, build and integration suite with separate test DB; verify all SRS acceptance criteria.
 - [ ] Render service, reviewed migrations, environment setup, BotFather URL and webhook; no deploy without user authorization/config.

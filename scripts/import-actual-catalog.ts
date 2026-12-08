@@ -1,7 +1,7 @@
 import { PrismaClient } from "@prisma/client";
 import { actualProducts } from "../src/features/catalog/data/actual-products";
 
-if (process.env.NODE_ENV === "production") {
+if (process.env.NODE_ENV === "production" || process.env.DEPLOYMENT_ENV === "production") {
   throw new Error("Refusing to import the development catalog in production");
 }
 

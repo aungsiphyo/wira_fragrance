@@ -28,6 +28,8 @@ describe("payment safety rules", () => {
     expect(() => assertPaymentModeSafe(true, true, true)).toThrow("cannot be enabled together");
     expect(() => assertPaymentModeSafe(false, true, false)).toThrow("only in development");
     expect(() => assertPaymentModeSafe(false, true, true)).not.toThrow();
+    expect(() => assertPaymentModeSafe(false, true, true, "production")).toThrow("unavailable in production");
+    expect(() => assertPaymentModeSafe(false, false, true, "production")).toThrow("marked as development");
   });
 
   it("allows an admin to start a product as an inactive draft with default metadata", () => {
