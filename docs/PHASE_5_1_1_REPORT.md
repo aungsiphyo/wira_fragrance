@@ -205,6 +205,14 @@ No business policy or owner-managed value was invented or overwritten.
 | Backup/restore drill | Blocked: no isolated PostgreSQL restore target/tools available |
 | Live staging worker and owner acceptance | Not run: Render dashboard/deployed revision and owner participation unavailable |
 
+## Modified files
+
+- Application/runtime: `src/lib/server/env.ts`, `admin-service.ts`, `notifications.ts`, `orders.ts`, `payment.ts`, `reservations.ts`, `scheduler-security.ts`, and `src/app/api/internal/worker/route.ts`.
+- Database: `prisma/schema.prisma`, `prisma/seed.ts`, and `prisma/migrations/20261208120000_phase51_notification_worker/migration.sql`.
+- Scripts/configuration: `.node-version`, `.env.example`, `package.json`, `package-lock.json`, `scripts/run-scheduled-worker.mjs`, `scripts/validate-production-env.mjs`, and the existing development safety scripts.
+- Tests: environment/payment regressions plus notification, scheduler, worker-route and isolated concurrency coverage.
+- Documentation: `README.md`, `docs/TASKS.md`, `docs/PHASE_5_1_REPORT.md`, `docs/DEPLOYMENT_RUNBOOK.md`, `docs/NOTIFICATION_WORKER_RUNBOOK.md`, `docs/PRODUCTION_RELEASE_CHECKLIST.md`, `docs/BACKUP_RECOVERY.md`, `docs/OWNER_ACCEPTANCE_TEST.md`, and `docs/SYSTEM_DESIGN.md`.
+
 ## Release decision
 
 **Partially Passed — do not release production.** The code, safeguards, local regression suite, migration status, worker authentication and documentation are prepared. Release remains blocked by unverified Render deployment configuration/revision, unstable direct migration history requiring staging evidence, unpassed isolated PostgreSQL concurrency, missing restore drill, unresolved high transitive Prisma/config advisories, historical token-shaped data requiring an approved history-cleanup decision, and owner acceptance/production isolation approvals.
